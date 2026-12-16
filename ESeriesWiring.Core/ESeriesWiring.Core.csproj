@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- No Windows or UI dependency: the other BimmerDock apps can use it later -->
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>ESeriesWiring.Core</RootNamespace>
+    <Authors>BimmerDock</Authors>
+    <Company>BimmerDock</Company>
+    <Copyright>Copyright © 2026 BimmerDock. MIT License.</Copyright>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ESeriesWiring.Tests" />
+  </ItemGroup>
+
+</Project>

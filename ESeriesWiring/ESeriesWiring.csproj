@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+
+    <AssemblyTitle>ESeries Wiring</AssemblyTitle>
+    <Product>ESeriesWiring</Product>
+    <Description>Shows the wiring diagrams, pin assignments, connector views and component locations of your own BMW WDS data.</Description>
+    <Authors>BimmerDock</Authors>
+    <Company>BimmerDock</Company>
+    <Copyright>Copyright © 2026 BimmerDock. MIT License.</Copyright>
+    <PackageProjectUrl>https://bimmerdock.com</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/BimmerDock/ESeriesWiring</RepositoryUrl>
+    <Version>0.1.0</Version>
+
+    <!-- The WPF Fluent theme (ThemeMode) is still marked as experimental -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\app.ico" />
+    <Resource Include="Assets\icon_64.png" />
+    <Resource Include="Assets\icon_256.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- WPF leaves System.IO out of the implicit usings (Path clashes with System.Windows.Shapes.Path) -->
+    <Using Include="System.IO" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ESeriesWiring.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ESeriesWiring.Core\ESeriesWiring.Core.csproj" />
+  </ItemGroup>
+
+</Project>

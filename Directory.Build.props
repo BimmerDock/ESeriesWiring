@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <!--
+      The repository uses SHA-256 object names, which SourceLink rejects as a commit hash ("not a valid commit hash").
+      A portable exe does not need source links; the commit is still put in the informational version.
+    -->
+    <EnableSourceLink>false</EnableSourceLink>
+  </PropertyGroup>
+</Project>

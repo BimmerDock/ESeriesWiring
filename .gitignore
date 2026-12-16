@@ -1,0 +1,24 @@
+# Build output (the published exe also goes here: bin\publish)
+[Bb]in/
+[Oo]bj/
+
+# Visual Studio / per-user files
+.vs/
+*.user
+*.suo
+*.rsuser
+
+# Test results
+TestResults/
+
+# BMW WDS data, imported libraries and translations of BMW texts – never published
+*.svgz
+*.wdslib
+*.sqlite
+*.db
+/WDS*/
+/data/
+/translations/
+
+# Other
+*.log

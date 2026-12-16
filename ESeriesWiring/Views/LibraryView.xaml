@@ -1,0 +1,112 @@
+<UserControl x:Class="ESeriesWiring.Views.LibraryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:l="clr-namespace:ESeriesWiring.Localization"
+             xmlns:vm="clr-namespace:ESeriesWiring.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=vm:LibraryViewModel}">
+    <StackPanel>
+        <Border Style="{StaticResource ErrorBarStyle}" Margin="0,16,0,0" Visibility="{Binding LibraryError, Converter={StaticResource NullToVisibility}}">
+            <TextBlock Text="{Binding LibraryError}" TextWrapping="Wrap"/>
+        </Border>
+        <Border Margin="0,16,0,0" Visibility="{Binding Message, Converter={StaticResource NullToVisibility}}">
+            <Border.Style>
+                <Style TargetType="Border" BasedOn="{StaticResource SuccessBarStyle}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding MessageIsError}" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource InfoBarErrorSeverityBackgroundBrush}"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <TextBlock Text="{Binding Message}" TextWrapping="Wrap"/>
+        </Border>
+
+        <!-- What is there -->
+        <StackPanel Visibility="{Binding HasLibrary, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="{l:T Library.Content}"/>
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel>
+                    <ItemsControl ItemsSource="{Binding Editions}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:EditionRow}">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <TextBlock Style="{StaticResource GlyphStyle}" Text="&#xE73E;" Foreground="{DynamicResource SystemFillColorSuccessBrush}"/>
+                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="10,0,0,0" MinWidth="90"/>
+                                    <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Style="{StaticResource SecondaryTextStyle}" Text="{Binding Summary}" Margin="0,4,0,0"/>
+                    <TextBlock Style="{StaticResource PathTextStyle}" Text="{Binding LibraryPath}" Margin="0,6,0,0"/>
+                    <WrapPanel Margin="0,14,0,0">
+                        <Button Content="{l:T Common.OpenFolder}" Command="{Binding OpenFolderCommand}" Margin="0,0,8,0"/>
+                        <Button Content="{l:T Library.OpenOther}" Command="{Binding OpenLibraryCommand}" Margin="0,0,8,0"/>
+                        <Button Content="{l:T Library.ReadAgain}" Command="{Binding OpenImportCommand}"
+                                Visibility="{Binding ShowImport, Converter={StaticResource InverseBoolToVisibility}}"/>
+                    </WrapPanel>
+                    <TextBlock Style="{StaticResource SecondaryTextStyle}" Text="{l:T Library.CopyHint}" Margin="0,12,0,0"/>
+                </StackPanel>
+            </Border>
+            <Expander Header="{Binding ProblemsTitle}" Margin="0,10,0,0" Visibility="{Binding HasProblems, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel Margin="4">
+                    <TextBlock Style="{StaticResource SecondaryTextStyle}" Text="{l:T Library.Problems.Text}" Margin="0,0,0,8"/>
+                    <ItemsControl ItemsSource="{Binding Problems}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" FontSize="12" FontFamily="{StaticResource MonoFont}" TextWrapping="Wrap"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Expander>
+        </StackPanel>
+
+        <!-- Reading in -->
+        <StackPanel Visibility="{Binding ShowImport, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="{l:T Import.Title}"/>
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource SecondaryTextStyle}" Text="{l:T Import.Text}"/>
+                    <StackPanel Visibility="{Binding IsBuilding, Converter={StaticResource InverseBoolToVisibility}}">
+                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0" Visibility="{Binding IsScanning, Converter={StaticResource BoolToVisibility}}">
+                            <ProgressBar IsIndeterminate="{Binding IsScanning}" Width="120" VerticalAlignment="Center"/>
+                            <TextBlock Text="{l:T Import.Scanning}" Margin="12,0,0,0"/>
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding Sources}" Margin="0,12,0,0" Visibility="{Binding HasSources, Converter={StaticResource BoolToVisibility}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:SourceChoice}">
+                                    <CheckBox IsChecked="{Binding IsSelected}" Margin="0,0,0,8" VerticalContentAlignment="Top">
+                                        <StackPanel>
+                                            <TextBlock>
+                                                <Run Text="{Binding Title, Mode=OneWay}" FontWeight="SemiBold"/>
+                                                <Run Text="{Binding Note, Mode=OneWay}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                            </TextBlock>
+                                            <TextBlock Style="{StaticResource PathTextStyle}" Text="{Binding Folder}"/>
+                                        </StackPanel>
+                                    </CheckBox>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <WrapPanel Margin="0,10,0,0">
+                            <Button Style="{DynamicResource AccentButtonStyle}" Content="{l:T Import.Start}" Command="{Binding StartCommand}" Margin="0,0,8,8"
+                                    Visibility="{Binding HasSources, Converter={StaticResource BoolToVisibility}}"/>
+                            <Button Content="{l:T Import.ChooseFolder}" Command="{Binding ChooseFolderCommand}" Margin="0,0,8,8"/>
+                            <Button Content="{l:T Import.Scan}" Command="{Binding ScanCommand}" Margin="0,0,8,8"/>
+                            <Button Content="{l:T Library.OpenOther}" Command="{Binding OpenLibraryCommand}" Margin="0,0,8,8"
+                                    Visibility="{Binding HasLibrary, Converter={StaticResource InverseBoolToVisibility}}"/>
+                        </WrapPanel>
+                    </StackPanel>
+                    <StackPanel Margin="0,16,0,0" Visibility="{Binding IsBuilding, Converter={StaticResource BoolToVisibility}}">
+                        <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="100" Height="6"/>
+                        <TextBlock Text="{Binding ProgressText}" Margin="0,8,0,0"/>
+                        <Button Content="{l:T Common.Cancel}" Command="{Binding CancelCommand}" Margin="0,12,0,0" HorizontalAlignment="Left"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

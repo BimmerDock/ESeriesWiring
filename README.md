@@ -1,0 +1,92 @@
+<p align="center">
+  <img src="ESeriesWiring/Assets/icon_256.png" width="112" alt="ESeries Wiring icon">
+</p>
+
+<h1 align="center">ESeries Wiring</h1>
+
+<p align="center">
+  <b>The wiring diagrams, pin assignments, connector views and component locations of your own BMW WDS, in a modern Windows 11 app.</b>
+</p>
+
+<p align="center">
+  Made by <a href="https://bimmerdock.com"><b>BimmerDock</b></a> · <a href="https://bimmerdock.com">bimmerdock.com</a>
+</p>
+
+<p align="center">
+  🇭🇺 <a href="README.hu.md">Magyar README</a>
+</p>
+
+---
+
+## Why
+
+BMW WDS (Wiring Diagram System) is the collection of wiring diagrams for the E-series cars, but it needs Internet Explorer,
+Java and Adobe's old SVG plugin, which no longer work or only with tricks. **ESeries Wiring** reads the WDS you have once,
+and from then on shows it without any of these, fast and searchable.
+
+> **The app contains no BMW data and does not download any.** You need your own copy of WDS (v12, v15 or both).
+
+## Features
+
+- **Choose the car from its picture**, the recently used ones first.
+- **v12 and v15 together**: you see the newest edition, plus everything that only the older one has (tagged *v12*). When a
+  diagram changed between the editions, one click switches between its versions. Each edition can be viewed alone too.
+- **Search** in one car or in all of them: component or connector code (A65, X1746), name, or anything written in the
+  diagrams and descriptions.
+- **Clickable diagrams**: click a code and the location, connector and pin assignment of the component appear on the right,
+  with every diagram it is in.
+- **Wire colours** below their labels (BR/SW…), and in words when you point at them.
+- **Filter** by engine, month of production and steering side. It only hides what is certainly for another car.
+- Tabs, back and forward, mouse wheel zoom (with its percentage), find in the diagram, printing.
+- Location pictures and the pictures in descriptions open large in the middle with a click, and can be zoomed there too.
+- **English and Hungarian** interface, light and dark theme, a single portable `.exe`, no installation, no admin rights.
+
+The texts of the diagrams and descriptions are in English for now.
+
+## Usage
+
+1. Start `ESeriesWiring.exe` and click **Read in the WDS**.
+2. The app looks for WDS on your drives, or choose its folder (the one that contains `release`).
+3. Reading in takes a minute or two, depending on the PC. Both editions together need about 850 MB. The WDS folders are only read.
+4. Choose a car.
+
+The library is a single file: `C:\ProgramData\BimmerDock\Wiring\wds.wdslib`. It stays when you update the app, and the
+WDS folders are not needed any more. You can copy it to another PC and open it there with *Settings → Open another library*.
+
+| Key | |
+|---|---|
+| Ctrl+K | search in the car |
+| Ctrl+F | find in the diagram or page |
+| Ctrl+click, middle button | open in a new tab |
+| Ctrl+W | close the tab |
+| Alt+Left / Alt+Right | back / forward |
+| wheel, +, −, 0 | zoom in, zoom out, whole diagram |
+| Ctrl+P | print |
+
+## Requirements
+
+Windows 10 or 11, 64-bit, and your own BMW WDS. Tried with v12.0 (09/2007) and v15.0 (03/2009).
+
+## Development
+
+```
+ESeriesWiring.Core    reading WDS, the library and the search (net10.0, no Windows dependency)
+ESeriesWiring         WPF app (.NET 10, Fluent theme)
+ESeriesWiring.Tests   xUnit tests
+```
+
+```powershell
+dotnet test ESeriesWiring.Tests/ESeriesWiring.Tests.csproj
+dotnet run --project ESeriesWiring
+```
+
+> Never commit BMW data (diagrams, pictures, library files, or screenshots that show them). The tests use a made-up WDS of
+> a few files.
+
+## License
+
+[MIT](LICENSE) © 2026 [BimmerDock](https://bimmerdock.com). The license covers the app, not the content of WDS.
+
+Not affiliated with, endorsed or supported by BMW AG. BMW and WDS are names of their respective owner. Use at your own risk:
+the diagrams are as old as the WDS, so measure before you cut or connect anything. The software is provided "as is", without
+warranty of any kind.

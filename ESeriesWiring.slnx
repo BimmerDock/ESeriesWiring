@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="ESeriesWiring.Core/ESeriesWiring.Core.csproj" />
+  <Project Path="ESeriesWiring.Tests/ESeriesWiring.Tests.csproj" />
+  <Project Path="ESeriesWiring/ESeriesWiring.csproj" />
+</Solution>
