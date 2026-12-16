@@ -84,6 +84,8 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         OpenNodeCommand = new RelayCommand(p => { if (p is WdsNode node) OpenNode(node, newTab: Keyboard.Modifiers == ModifierKeys.Control); });
         CloseTabCommand = new RelayCommand(p => CloseTab(p as TabViewModel ?? selectedTab));
         CloseComponentCommand = new RelayCommand(() => Component = null);
+        CloseWireCommand = new RelayCommand(() => SelectedTab?.SelectWire(null));
+        FollowWireCommand = new RelayCommand(p => { if (p is WdsNode node) FollowWire(node, newTab: Keyboard.Modifiers == ModifierKeys.Control); });
         ToggleLegendCommand = new RelayCommand(() => ShowLegend = !ShowLegend);
         CollapseTreeCommand = new RelayCommand(CollapseTree);
         ClearQueryCommand = new RelayCommand(() => Query = "");
@@ -114,6 +116,10 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     public ICommand CloseTabCommand { get; }
 
     public ICommand CloseComponentCommand { get; }
+
+    public ICommand CloseWireCommand { get; }
+
+    public ICommand FollowWireCommand { get; }
 
     public ICommand ToggleLegendCommand { get; }
 
@@ -509,8 +515,10 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         get => selectedTab;
         set
         {
-            if (SetProperty(ref selectedTab, value))
-                OnPropertyChanged(nameof(HasTabs));
+            if (!SetProperty(ref selectedTab, value))
+                return;
+            OnPropertyChanged(nameof(HasTabs));
+            OnWireChanged(value);
         }
     }
 
@@ -523,6 +531,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
             {
                 OnPropertyChanged(nameof(HasComponent));
                 OnPropertyChanged(nameof(ShowComponent));
+                OnPropertyChanged(nameof(ShowWire));
                 OnPropertyChanged(nameof(SelectedCode));
             }
         }
@@ -538,8 +547,10 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         get => showLegend;
         set
         {
-            if (SetProperty(ref showLegend, value))
-                OnPropertyChanged(nameof(ShowComponent));
+            if (!SetProperty(ref showLegend, value))
+                return;
+            OnPropertyChanged(nameof(ShowComponent));
+            OnPropertyChanged(nameof(ShowWire));
         }
     }
 
@@ -547,6 +558,38 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
     /// <summary>Marked in the diagrams.</summary>
     public string? SelectedCode => component?.Code;
+
+    /// <summary>The wire that was clicked in the open diagram.</summary>
+    public WireViewModel? Wire => selectedTab is { IsDiagram: true, Wire: { } wire } tab && wire.Diagram == tab.Diagram ? wire : null;
+
+    public bool HasWire => Wire != null;
+
+    /// <summary>The details of a component cover it, and it is there again when they are closed.</summary>
+    public bool ShowWire => HasWire && component == null && !showLegend;
+
+    internal void OnWireChanged(TabViewModel? tab)
+    {
+        if (tab != selectedTab)
+            return;
+        OnPropertyChanged(nameof(Wire));
+        OnPropertyChanged(nameof(HasWire));
+        OnPropertyChanged(nameof(ShowWire));
+    }
+
+    public void SelectWire(Core.Diagrams.Wire wire)
+    {
+        ShowLegend = false;
+        Component = null;
+        if (Wire?.Wire != wire)
+            SelectedTab?.SelectWire(wire);
+    }
+
+    /// <summary>Opens another diagram the wire is in, with the wire marked there.</summary>
+    public void FollowWire(WdsNode node, bool newTab)
+    {
+        if (Wire is { } wire)
+            OpenNode(node, newTab, wire: wire);
+    }
 
     public EnlargedPicture? Enlarged
     {
@@ -568,7 +611,8 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
     /// <summary>A document opens in a tab, a component in the details on the right, a folder in the tree.</summary>
     /// <param name="words">To be marked in the document.</param>
-    public void OpenNode(WdsNode node, bool newTab, string? words = null)
+    /// <param name="wire">To be followed into the document.</param>
+    public void OpenNode(WdsNode node, bool newTab, string? words = null, WireViewModel? wire = null)
     {
         if (car == null)
             return;
@@ -587,7 +631,10 @@ public sealed partial class WorkspaceViewModel : PageViewModel
             Tabs.Add(tab);
             SelectedTab = tab;
         }
-        SelectedTab!.Show(node);
+        if (wire != null)
+            SelectedTab!.Follow(node, wire);
+        else
+            SelectedTab!.Show(node);
         Reveal(node);
     }
 
@@ -617,6 +664,8 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     {
         if (car != null && component != null)
             Component = new ComponentViewModel(car, component.Code, filter);
+        foreach (var tab in Tabs)
+            tab.RefreshWire();
     }
 
     /// <summary>A code in a diagram or text was clicked; with Ctrl its first document opens in a new tab.</summary>
@@ -632,6 +681,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         if (tab == null)
             return;
         int index = Tabs.IndexOf(tab);
+        tab.SelectWire(null);
         Tabs.Remove(tab);
         if (SelectedTab == tab || SelectedTab == null)
             SelectedTab = Tabs.ElementAtOrDefault(Math.Min(index, Tabs.Count - 1));

@@ -48,6 +48,9 @@ a nálad meglévő WDS-t, és onnantól ezek nélkül, gyorsan és kereshetően 
   rajzokon és a leírásokban szerepel.
 - **Kattintható rajzok**: egy kódra kattintva jobb oldalt megjelenik az alkatrész beépítési helye, csatlakozója,
   lábkiosztása, és az összes rajz, amin rajta van.
+- **Vezeték követése**: kattints rá, és végig kiemelve látszik. A rajz mellett ott van a színe és a keresztmetszete, hogy mely
+  alkatrészeket, lábakat és forrasztási pontokat köti össze, és mely más rajzokon van még rajta. Ha ezek közül megnyitsz egyet, a
+  vezeték ott is ki lesz emelve.
 - **Vezetékszínek** a feliratok alatt (BR/SW…), rámutatva kiírva is.
 - **Szűrő** motorra, gyártási hónapra és kormányoldalra. Csak azt rejti el, ami biztosan másik autóhoz tartozik.
 - Lapok, vissza és előre, nagyítás görgővel (a mértéke látszik), keresés a rajzon belül.
@@ -68,6 +71,10 @@ A rajzok és leírások szövege egyelőre angol.
 | Keresés, a találatok a rajzon is jelölve | Jelmagyarázat a rajz mellett |
 |---|---|
 | <img src="docs/search-hu.png" alt="Keresés az üzemanyag-szivattyúra, a találat a rajzon is kiemelve"> | <img src="docs/legend-hu.png" alt="Jelmagyarázat a vezetékszínekkel és a rajzjelekkel"> |
+
+| Vezeték követése: mit köt össze | Ugyanaz a vezeték egy másik rajzon |
+|---|---|
+| <img src="docs/wire-hu.png" alt="Végig kiemelt vezeték, jobb oldalt az alkatrészekkel és forrasztási pontokkal, amelyeket összeköt"> | <img src="docs/wire-next-hu.png" alt="Ugyanaz a vezeték kiemelve a következő rajzon, sötét témával"> |
 
 > A képeken látható rajzok, fotók és szövegek a felhasználó BMW WDS-éből származnak, © BMW AG. Csak az app működését mutatják
 > be; maga az app nem tartalmazza őket.
@@ -108,6 +115,8 @@ WDS-mappák már nem kellenek hozzá. Átmásolhatod egy másik gépre is, ott a
 - **Beolvasás**: a WDS fái, rajzai (SVG), oldalai (HTML) és képei egyetlen tömörített SQLite-fájlba kerülnek. Ami mindkét
   kiadásban azonos, az csak egyszer.
 - **A rajzokat** maga az app rajzolja ki, ezért nem kell hozzá böngésző vagy bővítmény, és bármekkora nagyításnál élesek.
+- **A vezetékeket** a rajz vonalaiból ismeri fel. Egy másik rajzon akkor ugyanaz a vezeték, ha a láb vagy a forrasztási pont és a
+  szín is egyezik.
 - **A keresés** egy teljes szöveges indexből dolgozik, amelyben a rajzok és oldalak minden szava benne van.
 - Az app csak azért megy fel a netre, hogy megkérdezze a GitHubot, van-e újabb kiadás. A WDS-mappákat soha nem módosítja. A beállítások és a naplók helye:
   `%LOCALAPPDATA%\ESeriesWiring`.
@@ -144,6 +153,7 @@ saját felelősségre történik: a rajzok olyan régiek, mint a WDS, ezért mé
 
 ## Változások
 
+- **Következő verzió**: vezeték követése a rajzon és a többi rajzra
 - **0.2.0**: az első kiadás. Jelmagyarázat, a látható rész vagy több lapos nyomtatás, a lista elrejtése, minden mappa
   bezárása, beépített súgó; a rajz szélén lévő feliratok már nem vágódnak le
 - **0.1.0** (nem jelent meg): a WDS v12 és v15 beolvasása, autóválasztás képről, rajzok vezetékszínekkel, alkatrészadatok,

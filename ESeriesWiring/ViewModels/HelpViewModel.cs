@@ -25,7 +25,7 @@ public sealed class HelpViewModel(LegendViewModel legend) : PageViewModel("Nav.H
         ]),
         ("Help.Diagram",
         [
-            ("", "Help.Zoom"), ("", "Help.Codes"), ("", "Help.Wires"), ("", "Help.Legend"), ("", "Help.Find"), ("", "Help.Print"),
+            ("", "Help.Zoom"), ("", "Help.Codes"), ("", "Help.Follow"), ("", "Help.Wires"), ("", "Help.Legend"), ("", "Help.Find"), ("", "Help.Print"),
         ]),
         ("Help.More",
         [

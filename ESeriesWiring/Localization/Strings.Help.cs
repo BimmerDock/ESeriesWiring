@@ -61,6 +61,9 @@ static partial class Strings
         ("Help.Codes", "Click the blue codes", "Kattints a kék kódokra"),
         ("Help.Codes.Text", "Where the component is, its connector and pin assignment appear on the right, with every diagram it is in. Click a picture there to enlarge it.",
             "Jobb oldalt megjelenik az alkatrész helye, csatlakozója és lábkiosztása, és az összes rajz, amelyen rajta van. Az ottani képek kattintásra megnőnek."),
+        ("Help.Follow", "Follow a wire", "Kövess egy vezetéket"),
+        ("Help.Follow.Text", "Click a wire: it is marked from end to end, and on the right you see what it connects and the other diagrams it is in. Click one of those, and the wire is marked there too. Choose the engine and the month of production above the list first: in another version the same pin can have another wire.",
+            "Kattints egy vezetékre: végig kiemelve látszik, jobb oldalt pedig ott van, mit köt össze, és mely rajzokon folytatódik. Ha ezek közül megnyitsz egyet, a vezeték ott is ki lesz emelve. Előbb állítsd be a lista fölött a motort és a gyártás hónapját: más kivitelnél ugyanazon a lábon más vezeték lehet."),
         ("Help.Wires", "Wire colours", "Vezetékszínek"),
         ("Help.Wires.Text", "The colour of the wire is shown below its label, point at the label to see it in words. The button turns the colours off.",
             "A vezeték színe a felirata alatt látszik, és ha ráviszed az egeret, szöveggel is kiírja. A gombbal kikapcsolható."),
@@ -97,7 +100,7 @@ static partial class Strings
         ("Help.Key.Back", "back / forward", "vissza / előre"),
         ("Help.Key.Zoom", "zoom in, zoom out, whole diagram", "nagyítás, kicsinyítés, teljes rajz"),
         ("Help.Key.DoubleClick", "zoom in, or back to the whole diagram", "belenagyít, vagy vissza a teljes rajzra"),
-        ("Help.Key.Escape", "close the enlarged picture, the legend or the details", "nagy kép, jelmagyarázat vagy részletek bezárása"),
+        ("Help.Key.Escape", "close the enlarged picture, the legend, the details or the wire", "nagy kép, jelmagyarázat, részletek vagy vezeték bezárása"),
         ("Help.Key.Help", "this help", "ez a súgó"),
     ];
 }

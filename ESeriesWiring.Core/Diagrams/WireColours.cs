@@ -21,7 +21,8 @@ public static class WireColours
         var result = new List<WireColour>();
         foreach (string code in text.Split('/'))
         {
-            if (All.FirstOrDefault(c => c.Code == code) is not { } colour)
+            // A few diagrams have violet with its English letters
+            if (All.FirstOrDefault(c => c.Code == (code == "VT" ? "VI" : code)) is not { } colour)
                 return null;
             result.Add(colour);
         }

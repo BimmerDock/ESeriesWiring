@@ -492,9 +492,9 @@
                             </Border>
 
                             <Grid>
-                                <c:DiagramView x:Name="DiagramBox" Diagram="{Binding SelectedTab.Diagram}" SelectedCode="{Binding SelectedCode}"
+                                <c:DiagramView x:Name="DiagramBox" Diagram="{Binding SelectedTab.Diagram}" SelectedCode="{Binding SelectedCode}" SelectedWire="{Binding Wire.Wire}"
                                                FindText="{Binding Text, ElementName=FindBox}" ShowWireColours="{Binding IsChecked, ElementName=WireToggle}"
-                                               CodeClicked="OnCodeClicked"
+                                               CodeClicked="OnCodeClicked" WireClicked="OnWireClicked"
                                                Visibility="{Binding SelectedTab.IsDiagram, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"/>
                                 <c:PictureView x:Name="PictureBox" Picture="{Binding SelectedTab.Picture}"
                                                Visibility="{Binding SelectedTab.IsPicture, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"/>
@@ -532,6 +532,14 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel>
+                            <Button Style="{StaticResource SubtleButtonStyle}" Padding="4,2,8,3" Margin="-4,0,0,4" HorizontalAlignment="Left"
+                                    Command="{Binding DataContext.CloseComponentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    Visibility="{Binding DataContext.HasWire, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource GlyphStyle}" FontSize="11" Text="&#xE72B;"/>
+                                    <TextBlock Text="{l:T Follow.Back}" FontSize="12" Margin="6,0,0,0"/>
+                                </StackPanel>
+                            </Button>
                             <TextBlock Text="{Binding Code}" FontSize="20" FontWeight="SemiBold"/>
                             <TextBlock Text="{Binding Name}" TextWrapping="Wrap" Style="{StaticResource SecondaryTextStyle}" FontSize="14"/>
                         </StackPanel>
@@ -568,6 +576,106 @@
                                 <TextBlock Style="{StaticResource SectionHeaderStyle}" Margin="8,16,0,6" Text="{Binding DiagramsTitle}"/>
                                 <ItemsControl ItemsSource="{Binding Diagrams}" ItemTemplate="{StaticResource LinkTemplate}"/>
                             </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <!-- Or the wire that was clicked -->
+            <Border Grid.Column="3" Width="320" Margin="8,10,0,0" DataContext="{Binding Wire}"
+                    Visibility="{Binding DataContext.ShowWire, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel>
+                    <Grid DockPanel.Dock="Top" Margin="8,4,8,8">
+                        <TextBlock Text="{l:T Follow.Title}" FontSize="20" FontWeight="SemiBold"/>
+                        <Button Style="{StaticResource ToolButtonStyle}" HorizontalAlignment="Right" VerticalAlignment="Top" ToolTip="{l:T Common.Hide}"
+                                Command="{Binding DataContext.CloseWireCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                            <TextBlock Style="{StaticResource GlyphStyle}" FontSize="12" Text="&#xE711;"/>
+                        </Button>
+                    </Grid>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="0,0,12,16">
+                            <ItemsControl ItemsSource="{Binding Texts}" Focusable="False" Margin="8,0,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:WireLabelLine}">
+                                        <DockPanel Margin="0,0,0,8">
+                                            <Image DockPanel.Dock="Left" Source="{Binding Swatch}" Width="44" Height="14" Margin="0,3,12,0" VerticalAlignment="Top"
+                                                   Visibility="{Binding Swatch, Converter={StaticResource NullToVisibility}}"/>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Text}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{Binding Detail}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                           Visibility="{Binding Detail, Converter={StaticResource NullToVisibility}}"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock Style="{StaticResource SectionHeaderStyle}" Margin="8,10,0,6" Text="{l:T Follow.Stops}"
+                                       Visibility="{Binding HasStops, Converter={StaticResource BoolToVisibility}}"/>
+                            <ItemsControl ItemsSource="{Binding Stops}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:WireStopLine}">
+                                        <StackPanel>
+                                            <Button Style="{StaticResource LineButtonStyle}" CommandParameter="{Binding Code}" Click="OnWireStopClick" MouseUp="OnWireStopMouseUp">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="26"/>
+                                                        <ColumnDefinition/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="{Binding Glyph}" HorizontalAlignment="Left"
+                                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                                    <StackPanel Grid.Column="1">
+                                                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap"/>
+                                                        <TextBlock Text="{Binding Detail}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                                                   Visibility="{Binding Detail, Converter={StaticResource NullToVisibility}}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Button>
+                                            <Button Style="{StaticResource LineButtonStyle}" Padding="8,3" Margin="26,-2,0,4" CommandParameter="{Binding Connector}"
+                                                    Click="OnWireStopClick" MouseUp="OnWireStopMouseUp" Visibility="{Binding Connector, Converter={StaticResource NullToVisibility}}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Style="{StaticResource GlyphStyle}" FontSize="12" Text="&#xE839;" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                                    <TextBlock Text="{Binding ConnectorText}" FontSize="12" Margin="8,0,0,0"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{l:T Follow.OpenEnds}" Style="{StaticResource SecondaryTextStyle}" FontSize="12" Margin="8,6,0,0"
+                                       Visibility="{Binding HasOpenEnds, Converter={StaticResource BoolToVisibility}}"/>
+
+                            <TextBlock Style="{StaticResource SectionHeaderStyle}" Margin="8,18,0,6" Text="{Binding LinksTitle}"/>
+                            <ProgressBar IsIndeterminate="True" Margin="8,4,0,0" Visibility="{Binding IsSearching, Converter={StaticResource BoolToVisibility}}"/>
+                            <TextBlock Text="{l:T Follow.None}" Style="{StaticResource SecondaryTextStyle}" Margin="8,0,0,0"
+                                       Visibility="{Binding HasNoLinks, Converter={StaticResource BoolToVisibility}}"/>
+                            <ItemsControl ItemsSource="{Binding Links}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:WireLink}">
+                                        <Button Style="{StaticResource LineButtonStyle}" CommandParameter="{Binding Node}" MouseUp="OnWireLinkMouseUp" ToolTip="{Binding Place}"
+                                                Command="{Binding DataContext.FollowWireCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="26"/>
+                                                    <ColumnDefinition/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="&#xE9D9;" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,2,0,0"
+                                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock Text="{Binding Name}" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding Detail}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                                               Visibility="{Binding Detail, Converter={StaticResource NullToVisibility}}"/>
+                                                    <TextBlock Text="{Binding LeadsTo}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                                               Visibility="{Binding LeadsTo, Converter={StaticResource NullToVisibility}}"/>
+                                                    <TextBlock Text="{Binding Through}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button Margin="8,8,0,0" Content="{Binding MoreText}" Command="{Binding ShowAllCommand}"
+                                    Visibility="{Binding HasMoreLinks, Converter={StaticResource BoolToVisibility}}"/>
                         </StackPanel>
                     </ScrollViewer>
                 </DockPanel>

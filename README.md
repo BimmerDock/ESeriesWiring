@@ -47,6 +47,8 @@ and from then on shows it without any of these, fast and searchable.
   diagrams and descriptions.
 - **Clickable diagrams**: click a code and the location, connector and pin assignment of the component appear on the right,
   with every diagram it is in.
+- **Follow a wire**: click it, and it is marked from end to end. Beside the diagram you see its colour and size, the components,
+  pins and splices it connects, and the other diagrams it is in. Open one of them, and the wire is marked there too.
 - **Wire colours** below their labels (BR/SW…), and in words when you point at them.
 - **Filter** by engine, month of production and steering side. It only hides what is certainly for another car.
 - Tabs, back and forward, mouse wheel zoom (with its percentage), find in the diagram.
@@ -67,6 +69,10 @@ The texts of the diagrams and descriptions are in English for now.
 | Search, with the hits marked in the diagram | The legend beside the diagram |
 |---|---|
 | <img src="docs/search.png" alt="Search for the fuel pump, marked in the diagram that was found"> | <img src="docs/legend.png" alt="The legend with the wire colours and the symbols"> |
+
+| Follow a wire: what it connects | The same wire in another diagram |
+|---|---|
+| <img src="docs/wire.png" alt="A wire marked from end to end, with the components and splices it connects on the right"> | <img src="docs/wire-next.png" alt="The same wire marked in the next diagram, in the dark theme"> |
 
 > The diagrams, photos and texts seen in these pictures are from the BMW WDS of the user and are © BMW AG. They only show how
 > the app works; the app does not contain them.
@@ -106,6 +112,8 @@ WDS folders are not needed any more. You can copy it to another PC and open it t
 - **Reading in**: the trees, diagrams (SVG), pages (HTML) and pictures of WDS go into one compressed SQLite file. What is the
   same in both editions is stored once.
 - **Diagrams** are drawn by the app itself, so no browser and no plugin is needed, and they stay sharp at any zoom.
+- **Wires** are recognised from the lines of the drawing. Another diagram has the same wire when the pin or splice and the
+  colour are the same.
 - **Search** uses a full text index of everything written in the diagrams and pages.
 - The app only goes online to ask GitHub whether there is a newer release. The WDS folders are never changed. Settings and log files are in `%LOCALAPPDATA%\ESeriesWiring`.
 
@@ -141,6 +149,7 @@ warranty of any kind.
 
 ## Changelog
 
+- **Next version**: following a wire in the diagram and into the other diagrams
 - **0.2.0**: first release. Legend, printing the visible part or on several pages, hiding the list, closing all folders,
   built-in help; names at the edge of a diagram are not cut off any more
 - **0.1.0** (not released): reading in WDS v12 and v15, cars by picture, diagrams with wire colours, component details,

@@ -38,6 +38,7 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
     int position = -1;
     DocVersion? version;
     int loading;
+    WireViewModel? wire;
 
     public WorkspaceViewModel Workspace { get; } = workspace;
 
@@ -65,6 +66,22 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
 
     /// <summary>The original page ends in the middle.</summary>
     public bool IsTruncated { get; private set; }
+
+    /// <summary>The wire that is being followed. It is looked for again in every diagram that is opened after this one.</summary>
+    public WireViewModel? Wire
+    {
+        get => wire;
+        private set
+        {
+            if (wire == value)
+                return;
+            // The tab it comes from may still show it
+            if (wire != null && Workspace.Tabs.All(t => t == this || t.wire != wire))
+                wire.Stop();
+            SetProperty(ref wire, value);
+            Workspace.OnWireChanged(this);
+        }
+    }
 
     public bool IsDiagram => Diagram != null;
 
@@ -112,6 +129,24 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
         history.Add(node);
         position++;
         Open();
+    }
+
+    /// <summary>Shows a document and, once it is there, the wire in it.</summary>
+    public void Follow(WdsNode node, WireViewModel from)
+    {
+        Wire = from;
+        Show(node);
+    }
+
+    public void SelectWire(Wire? selected) =>
+        Wire = selected == null || Diagram == null || Node?.DocKey == null || Workspace.Car == null ? null
+            : new WireViewModel(Workspace.Car, Workspace.Filter, Node.DocKey, Diagram, selected);
+
+    /// <summary>For another filter, edition or language.</summary>
+    public void RefreshWire()
+    {
+        if (wire != null && wire.Diagram == Diagram)
+            SelectWire(wire.Wire);
     }
 
     public void Go(int step)
@@ -176,7 +211,13 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
         {
             if (node.Kind == DocKind.Diagram)
             {
-                var diagram = await Task.Run(() => library.ReadDiagram(wanted));
+                var diagram = await Task.Run(() =>
+                {
+                    var read = library.ReadDiagram(wanted);
+                    // Found here already, so that the first movement of the mouse does not have to wait for them
+                    WireMap.Of(read);
+                    return read;
+                });
                 if (ticket == loading)
                     Set(diagram, null, null, null, false);
                 return;
@@ -215,6 +256,9 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
         IsTruncated = truncated;
         foreach (string name in new[] { nameof(Diagram), nameof(Page), nameof(Picture), nameof(Problem), nameof(IsTruncated), nameof(IsDiagram), nameof(IsPage), nameof(IsPicture), nameof(CanZoom) })
             OnPropertyChanged(name);
+        if (diagram != null && wire != null && wire.Diagram != diagram)
+            SelectWire(WireMap.Of(diagram).Find(wire.Wire, anyColour: wire.DocKey == Node?.DocKey));
+        Workspace.OnWireChanged(this);
     }
 
     public override string ToString() => Title;

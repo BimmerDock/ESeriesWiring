@@ -18,18 +18,23 @@ public sealed class MadeUpWds : IDisposable
 
     public string LibraryFile => Path.Combine(Folder, "out", "test.wdslib");
 
-    public MadeUpWds()
+    public MadeUpWds() : this([])
+    {
+    }
+
+    /// <param name="more">Diagrams that only the newer edition has.</param>
+    public MadeUpWds(params (string Key, string Name, string Svg)[] more)
     {
         Write("12", "09/2007", leaves: """
             <leaf name="Fuel pump (M54 engine up to 2002_09)" link="../svg/sp/SP1.htm" image="11"/>
             <leaf name="Fuel pump (M47 engine)" link="../svg/sp/SP2.htm" image="11"/>
             <leaf name="Ashtray lamp" link="../svg/sp/SP_OLD.htm" image="11"/>
             """, diagrams: [("SP1", Svg("A1", "BR/SW")), ("SP2", Svg("M2", "RT")), ("SP_OLD", Svg("A1", "GE"))], pin: "Ground");
-        Write("15", "03/2009", leaves: """
+        Write("15", "03/2009", leaves: string.Concat(more.Select(d => $"""<leaf name="{d.Name}" link="../svg/sp/wrapper.htm?file={d.Key}.htm" image="11"/>""")) + """
             <leaf name="Fuel pump (M54 engine up to 2002_09)" link="../svg/sp/wrapper.htm?file=SP1.htm" image="11"/>
             <leaf name="Fuel pump (M47 engine)" link="../svg/sp/wrapper.htm?file=SP2.htm" image="11"/>
             <folder name="Night vision"><leaf name="SP_GONE" link="../svg/sp/wrapper.htm?file=SP_GONE.htm" image="11"/></folder>
-            """, diagrams: [("SP1", Svg("A1", "BR/GE")), ("SP2", Svg("M2", "RT"))], pin: "Ground");
+            """, diagrams: [("SP1", Svg("A1", "BR/GE")), ("SP2", Svg("M2", "RT")), .. more.Select(d => (d.Key, d.Svg))], pin: "Ground");
     }
 
     public IReadOnlyList<WdsSource> Sources => WdsSource.Find(Folder);

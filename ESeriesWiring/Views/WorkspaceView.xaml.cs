@@ -103,7 +103,7 @@ public partial class WorkspaceView : UserControl
 
     void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(WorkspaceViewModel.ShowComponent) or nameof(WorkspaceViewModel.ShowLegend))
+        if (e.PropertyName is nameof(WorkspaceViewModel.ShowComponent) or nameof(WorkspaceViewModel.ShowWire) or nameof(WorkspaceViewModel.ShowLegend))
             FitTree();
     }
 
@@ -112,7 +112,7 @@ public partial class WorkspaceView : UserControl
     {
         // The panel with its margin, and the splitter with what the buttons above a diagram need
         const double panel = 328, diagram = 12 + 400, least = 240, most = 640;
-        bool isPanelOpen = viewModel is { ShowLegend: true } or { ShowComponent: true };
+        bool isPanelOpen = viewModel is { ShowLegend: true } or { ShowComponent: true } or { ShowWire: true };
         double room = ActualWidth - diagram - (isPanelOpen ? panel : 0);
         TreeColumn.MaxWidth = Math.Clamp(room, least, most);
         if (room < least && treeWidth == null && ActualWidth > 0)
@@ -323,6 +323,32 @@ public partial class WorkspaceView : UserControl
 
     void OnCodeClicked(object? sender, CodeClickedEventArgs e) => viewModel?.OpenCode(e.Code, e.NewTab);
 
+    void OnWireClicked(object? sender, WireClickedEventArgs e) => viewModel?.SelectWire(e.Wire);
+
+    /// <summary>A place the wire comes to: its details, and the place itself in the diagram.</summary>
+    void OnWireStopClick(object sender, RoutedEventArgs e) => OpenWireStop(sender, Keyboard.Modifiers == ModifierKeys.Control);
+
+    void OnWireStopMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Middle)
+            OpenWireStop(sender, newTab: true);
+    }
+
+    void OpenWireStop(object sender, bool newTab)
+    {
+        if (sender is not Button { DataContext: WireStopLine stop, CommandParameter: string code })
+            return;
+        DiagramBox.ShowPlace(stop.Place);
+        if (code.Length > 0)
+            viewModel?.OpenCode(code, newTab);
+    }
+
+    void OnWireLinkMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Middle && (sender as Button)?.CommandParameter is Core.Wds.WdsNode node)
+            viewModel?.FollowWire(node, newTab: true);
+    }
+
     ZoomView ActiveView => viewModel?.SelectedTab?.IsPicture == true ? PictureBox : DiagramBox;
 
     bool IsPage => viewModel?.SelectedTab?.IsPage == true;
@@ -487,6 +513,9 @@ public partial class WorkspaceView : UserControl
                 break;
             case (ModifierKeys.None, Key.Escape) when viewModel.HasComponent && Keyboard.FocusedElement is not TextBox:
                 viewModel.CloseComponentCommand.Execute(null);
+                break;
+            case (ModifierKeys.None, Key.Escape) when viewModel.HasWire && Keyboard.FocusedElement is not TextBox:
+                viewModel.CloseWireCommand.Execute(null);
                 break;
             default:
                 return;

@@ -151,6 +151,22 @@ static partial class Strings
         ("Component.OpenTab", "Open in a tab", "Megnyitás lapon"),
         ("Component.CloseEnlarged", "Close (Esc)", "Bezárás (Esc)"),
         ("Component.Unknown", "The component list of this car does not have this code.", "Ennek az autónak az alkatrészlistájában nincs ilyen kód."),
+
+        ("Follow.Title", "Wire", "Vezeték"),
+        ("Follow.Back", "Back to the wire", "Vissza a vezetékhez"),
+        ("Follow.Stops", "CONNECTS", "EZEKET KÖTI ÖSSZE"),
+        ("Follow.Pin", "{0}, pin {1}", "{0}, {1}. láb"),
+        ("Follow.Splice", "Splice", "Forrasztási pont"),
+        ("Follow.Ground", "Ground point", "Testpont"),
+        ("Follow.Body", "Ground (car body)", "Test (karosszéria)"),
+        ("Follow.Continues", "goes on in other diagrams", "más rajzokon folytatódik"),
+        ("Follow.OpenEnds", "The diagram does not name every end of this wire.", "A rajz nem nevezi meg ennek a vezetéknek minden végét."),
+        ("Follow.Diagrams", "IN OTHER DIAGRAMS", "MÁS RAJZOKON"),
+        ("Follow.Diagrams.Count", "IN OTHER DIAGRAMS ({0})", "MÁS RAJZOKON ({0})"),
+        ("Follow.None", "This wire is not in any other diagram of this car.", "Ez a vezeték nincs rajta az autó más rajzain."),
+        ("Follow.Through", "Via {0}", "Ezen át: {0}"),
+        ("Follow.LeadsTo", "There also to {0}", "Ott ide is megy: {0}"),
+        ("Follow.More", "Show all {0}", "Mind a {0} mutatása"),
     ];
 
     static readonly (string Key, string En, string Hu)[] Library =
