@@ -16,6 +16,10 @@
   🇬🇧 <a href="README.md">English README</a>
 </p>
 
+<p align="center">
+  <img src="docs/banner-hu.png" alt="ESeries Wiring: kapcsolási rajz, mellette az üzemanyag-szivattyú helye és csatlakozója">
+</p>
+
 ---
 
 ## Miért
@@ -27,6 +31,10 @@ a nálad meglévő WDS-t, és onnantól ezek nélkül, gyorsan és kereshetően 
 > **Az app nem tartalmaz BMW-adatot, és nem is tölt le ilyet.** Saját WDS-másolat kell hozzá (v12, v15 vagy mindkettő).
 
 ## Funkciók
+
+<p align="center">
+  <img src="docs/features-hu.png" alt="Az ESeries Wiring funkciói: autók képről, kattintható rajzok, keresés, v12 és v15 egyben, vezetékszínek, szűrő, magyar és angol, hordozható">
+</p>
 
 - **Autóválasztás képről**, a legutóbb használtak elöl.
 - **A v12 és a v15 egyszerre**: alapból a legújabb kiadás látszik, és mellette minden, ami csak a régebbiben van meg
@@ -44,7 +52,22 @@ a nálad meglévő WDS-t, és onnantól ezek nélkül, gyorsan és kereshetően 
 
 A rajzok és leírások szövege egyelőre angol.
 
-## Használat
+## Képernyőképek
+
+| Autóválasztás | A rajz, és minden egy alkatrészről |
+|---|---|
+| <img src="docs/cars-hu.png" alt="Az autók a képükkel"> | <img src="docs/diagram-hu.png" alt="Kapcsolási rajz sötét témával, jobb oldalt a kattintott alkatrész adataival"> |
+
+> A képeken látható autók, rajzok és ábrák ehhez az oldalhoz készültek, kitaláltak. Az app a saját WDS-ed tartalmát mutatja.
+
+## Követelmények
+
+- Windows 10 vagy 11, 64 bites.
+- Saját BMW WDS. A v12.0 (09/2007) és a v15.0 (03/2009) lett kipróbálva.
+
+## Letöltés és használat
+
+> Kiadás még nincs. Addig az app a forrásból fordítható le, lásd a [Fejlesztés](#fejlesztés) részt.
 
 1. Indítsd el az `ESeriesWiring.exe`-t, és kattints a **WDS beolvasása** gombra.
 2. Az app megkeresi a WDS-t a meghajtókon, vagy válaszd ki a mappáját (azt, amelyikben a `release` mappa van).
@@ -64,9 +87,19 @@ WDS-mappák már nem kellenek hozzá. Átmásolhatod egy másik gépre is, ott a
 | görgő, +, −, 0 | nagyítás, kicsinyítés, teljes rajz |
 | Ctrl+P | nyomtatás |
 
-## Követelmények
+## Hogyan működik
 
-Windows 10 vagy 11, 64 bites, és saját BMW WDS. A v12.0 (09/2007) és a v15.0 (03/2009) lett kipróbálva.
+- **Beolvasás**: a WDS fái, rajzai (SVG), oldalai (HTML) és képei egyetlen tömörített SQLite-fájlba kerülnek. Ami mindkét
+  kiadásban azonos, az csak egyszer.
+- **A rajzokat** maga az app rajzolja ki, ezért nem kell hozzá böngésző vagy bővítmény, és bármekkora nagyításnál élesek.
+- **A keresés** egy teljes szöveges indexből dolgozik, amelyben a rajzok és oldalak minden szava benne van.
+- Az app csak azért megy fel a netre, hogy megkérdezze a GitHubot, van-e újabb kiadás. A WDS-mappákat soha nem módosítja. A beállítások és a naplók helye:
+  `%LOCALAPPDATA%\ESeriesWiring`.
+
+## A többi BimmerDock app
+
+- [ESeries Link](https://github.com/BimmerDock/ESeriesLink): ICOM interfészek keresése, ellenőrzése, foglalása és felszabadítása az E-szériás toolokhoz.
+- [E-Series ⇄ ISTA+ Switch](https://github.com/BimmerDock/ESeriesSwitch): egy kattintás a régi E-szériás toolok és az ISTA+ között.
 
 ## Fejlesztés
 
@@ -91,3 +124,8 @@ dotnet run --project ESeriesWiring
 Nem kapcsolódik a BMW AG-hez, és a BMW AG nem támogatja vagy hagyja jóvá. A BMW és a WDS név a jogtulajdonosé. Használata
 saját felelősségre történik: a rajzok olyan régiek, mint a WDS, ezért mérj, mielőtt bármit elvágsz vagy bekötsz. A program
 „ahogy van” alapon, mindennemű garancia nélkül érhető el.
+
+## Változások
+
+- **0.1.0** (még nincs kiadva): a WDS v12 és v15 beolvasása, autóválasztás képről, rajzok vezetékszínekkel, alkatrészadatok,
+  keresés, szűrő motorra, gyártási hónapra és kormányoldalra, lapok, nyomtatás

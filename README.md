@@ -13,7 +13,11 @@
 </p>
 
 <p align="center">
-  🇭🇺 <a href="README.hu.md">Magyar README</a>
+  🇭🇺 <a href="README.hu.md">Magyar leírás / Hungarian README</a>
+</p>
+
+<p align="center">
+  <img src="docs/banner.png" alt="ESeries Wiring: a wiring diagram with the location and the connector of the fuel pump beside it">
 </p>
 
 ---
@@ -27,6 +31,10 @@ and from then on shows it without any of these, fast and searchable.
 > **The app contains no BMW data and does not download any.** You need your own copy of WDS (v12, v15 or both).
 
 ## Features
+
+<p align="center">
+  <img src="docs/features.png" alt="ESeries Wiring features: cars by picture, clickable diagrams, search, v12 and v15 in one, wire colours, filter, English and Hungarian, portable">
+</p>
 
 - **Choose the car from its picture**, the recently used ones first.
 - **v12 and v15 together**: you see the newest edition, plus everything that only the older one has (tagged *v12*). When a
@@ -43,7 +51,22 @@ and from then on shows it without any of these, fast and searchable.
 
 The texts of the diagrams and descriptions are in English for now.
 
-## Usage
+## Screenshots
+
+| Choose the car | The diagram and everything about a component |
+|---|---|
+| <img src="docs/cars.png" alt="The cars with their pictures"> | <img src="docs/diagram.png" alt="A diagram in the dark theme, with the details of the clicked component on the right"> |
+
+> The cars, diagrams and pictures in these images are made up for this page. The app shows those of your own WDS.
+
+## Requirements
+
+- Windows 10 or 11, 64-bit.
+- Your own BMW WDS. Tried with v12.0 (09/2007) and v15.0 (03/2009).
+
+## Download and usage
+
+> There is no release yet. Until then the app can be built from the source, see [Development](#development).
 
 1. Start `ESeriesWiring.exe` and click **Read in the WDS**.
 2. The app looks for WDS on your drives, or choose its folder (the one that contains `release`).
@@ -63,9 +86,18 @@ WDS folders are not needed any more. You can copy it to another PC and open it t
 | wheel, +, −, 0 | zoom in, zoom out, whole diagram |
 | Ctrl+P | print |
 
-## Requirements
+## How it works
 
-Windows 10 or 11, 64-bit, and your own BMW WDS. Tried with v12.0 (09/2007) and v15.0 (03/2009).
+- **Reading in**: the trees, diagrams (SVG), pages (HTML) and pictures of WDS go into one compressed SQLite file. What is the
+  same in both editions is stored once.
+- **Diagrams** are drawn by the app itself, so no browser and no plugin is needed, and they stay sharp at any zoom.
+- **Search** uses a full text index of everything written in the diagrams and pages.
+- The app only goes online to ask GitHub whether there is a newer release. The WDS folders are never changed. Settings and log files are in `%LOCALAPPDATA%\ESeriesWiring`.
+
+## The other BimmerDock apps
+
+- [ESeries Link](https://github.com/BimmerDock/ESeriesLink): find, check, reserve and release ICOM interfaces for the E-series tools.
+- [E-Series ⇄ ISTA+ Switch](https://github.com/BimmerDock/ESeriesSwitch): one click between the legacy E-series tools and ISTA+.
 
 ## Development
 
@@ -90,3 +122,8 @@ dotnet run --project ESeriesWiring
 Not affiliated with, endorsed or supported by BMW AG. BMW and WDS are names of their respective owner. Use at your own risk:
 the diagrams are as old as the WDS, so measure before you cut or connect anything. The software is provided "as is", without
 warranty of any kind.
+
+## Changelog
+
+- **0.1.0** (not released yet): reading in WDS v12 and v15, cars by picture, diagrams with wire colours, component details,
+  search, filter by engine, month of production and steering side, tabs, printing
