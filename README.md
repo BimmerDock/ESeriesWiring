@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/banner.png" alt="ESeries Wiring: a wiring diagram with the location and the connector of the fuel pump beside it">
+  <img src="docs/banner.png" alt="ESeries Wiring: a wiring diagram with the location of the fuel pump beside it">
 </p>
 
 ---
@@ -33,7 +33,7 @@ and from then on shows it without any of these, fast and searchable.
 ## Features
 
 <p align="center">
-  <img src="docs/features.png" alt="ESeries Wiring features: cars by picture, clickable diagrams, search, v12 and v15 in one, wire colours, filter, English and Hungarian, portable">
+  <img src="docs/features.png" alt="ESeries Wiring features: cars by picture, clickable diagrams, search, v12 and v15 in one, wire colours and legend, filter, English and Hungarian, portable">
 </p>
 
 - **Choose the car from its picture**, the recently used ones first.
@@ -45,7 +45,10 @@ and from then on shows it without any of these, fast and searchable.
   with every diagram it is in.
 - **Wire colours** below their labels (BR/SW…), and in words when you point at them.
 - **Filter** by engine, month of production and steering side. It only hides what is certainly for another car.
-- Tabs, back and forward, mouse wheel zoom (with its percentage), find in the diagram, printing.
+- Tabs, back and forward, mouse wheel zoom (with its percentage), find in the diagram.
+- **Printing**: the whole diagram, only the part you have zoomed in on, or enlarged on up to 4 or 9 pages to put together.
+- **Legend** beside the diagram: what the symbols (from your WDS) and the wire colour codes mean.
+- **Built-in help** with all keys (F1). The list can be hidden, so that the diagram gets the whole width.
 - Location pictures and the pictures in descriptions open large in the middle with a click, and can be zoomed there too.
 - **English and Hungarian** interface, light and dark theme, a single portable `.exe`, no installation, no admin rights.
 
@@ -57,7 +60,12 @@ The texts of the diagrams and descriptions are in English for now.
 |---|---|
 | <img src="docs/cars.png" alt="The cars with their pictures"> | <img src="docs/diagram.png" alt="A diagram in the dark theme, with the details of the clicked component on the right"> |
 
-> The cars, diagrams and pictures in these images are made up for this page. The app shows those of your own WDS.
+| Search, with the hits marked in the diagram | The legend beside the diagram |
+|---|---|
+| <img src="docs/search.png" alt="Search for the fuel pump, marked in the diagram that was found"> | <img src="docs/legend.png" alt="The legend with the wire colours and the symbols"> |
+
+> The diagrams, photos and texts seen in these pictures are from the BMW WDS of the user and are © BMW AG. They only show how
+> the app works; the app does not contain them.
 
 ## Requirements
 
@@ -81,10 +89,12 @@ WDS folders are not needed any more. You can copy it to another PC and open it t
 | Ctrl+K | search in the car |
 | Ctrl+F | find in the diagram or page |
 | Ctrl+click, middle button | open in a new tab |
+| Ctrl+B | hide or show the list |
 | Ctrl+W | close the tab |
 | Alt+Left / Alt+Right | back / forward |
 | wheel, +, −, 0 | zoom in, zoom out, whole diagram |
 | Ctrl+P | print |
+| F1 | help |
 
 ## How it works
 
@@ -112,12 +122,13 @@ dotnet test ESeriesWiring.Tests/ESeriesWiring.Tests.csproj
 dotnet run --project ESeriesWiring
 ```
 
-> Never commit BMW data (diagrams, pictures, library files, or screenshots that show them). The tests use a made-up WDS of
-> a few files.
+> Never commit BMW data (diagrams, pictures, library files); the few screenshots in `docs` are the only exception. The tests
+> use a made-up WDS of a few files.
 
 ## License
 
-[MIT](LICENSE) © 2026 [BimmerDock](https://bimmerdock.com). The license covers the app, not the content of WDS.
+[MIT](LICENSE) © 2026 [BimmerDock](https://bimmerdock.com). The license covers the app, not the content of WDS
+or what the screenshots show of it.
 
 Not affiliated with, endorsed or supported by BMW AG. BMW and WDS are names of their respective owner. Use at your own risk:
 the diagrams are as old as the WDS, so measure before you cut or connect anything. The software is provided "as is", without

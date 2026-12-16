@@ -64,6 +64,17 @@ public sealed class MadeUpWds : IDisposable
         File.WriteAllText(Path.Combine(us, "e99", "index.htm"), "<frame name='navi' src='navi.htm'>");
         File.WriteAllBytes(Path.Combine(us, "pics", "e99.png"), Png);
         File.WriteAllBytes(Path.Combine(release, "zi_images", "pic1.png"), Png);
+        Directory.CreateDirectory(Path.Combine(us, "images", "symbols"));
+        foreach (string symbol in new[] { "symbol01", "symbol09", "wc_blue" })
+            File.WriteAllBytes(Path.Combine(us, "images", "symbols", symbol + ".gif"), [.. Png, (byte)symbol[^1]]);
+        File.WriteAllText(Path.Combine(us, "e99", "symbols.htm"), """
+            <html><body><h2>Symbols</h2><hr><table>
+            <tr><td><img src="../images/symbols/symbol09.gif" width="1"></td><td><b>(1)</b>&nbsp;One<br><br><b>(2)</b>&nbsp;Two</td></tr>
+            <tr><td><img src="../images/symbols/symbol01.gif" width="1"></td><td>&nbsp;<br>A
+              box</td></tr><tr><td><hr></td></tr>
+            <tr><td><img src="../images/symbols/wc_blue.gif"></td><td>BL</td><td>Blue</td></tr>
+            <tr><td><img src="../images/symbols/symbol77.gif"></td><td>Without a picture</td></tr></table><hr>Version</body></html>
+            """);
         foreach (var (name, svg) in diagrams)
         {
             using var gzip = new GZipStream(File.Create(Path.Combine(us, "svg", "sp", name + ".svgz")), CompressionLevel.Fastest);

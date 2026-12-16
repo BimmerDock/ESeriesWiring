@@ -60,6 +60,16 @@ public static partial class LibraryBuilder
         }
     }
 
+    /// <summary>Adds the explanation of the symbols to a library from before it was read in with the rest; false when the WDS lacks it.</summary>
+    public static bool AddLegend(string library, WdsSource source)
+    {
+        using var connection = LibraryFormat.Open(library, SqliteOpenMode.ReadWrite, pooled: false);
+        using var transaction = connection.BeginTransaction();
+        bool added = new Job(connection, [source], null, CancellationToken.None).ReadLegend(source);
+        transaction.Commit();
+        return added;
+    }
+
     sealed record Prepared(string Name, byte[] Hash, byte[] Data, string Title = "", string Body = "", DocKind Kind = DocKind.Other, string[]? Codes = null, string? Problem = null);
 
     sealed class Job(SqliteConnection connection, IReadOnlyList<WdsSource> sources, IProgress<BuildProgress>? progress, CancellationToken cancel)
@@ -127,6 +137,37 @@ public static partial class LibraryBuilder
             ReadDocuments(source, BuildPhase.Diagrams, diagrams, "*.svgz", f => PrepareDiagram(f, kinds), found);
             ReadDocuments(source, BuildPhase.Documents, pages, "*.htm", f => PreparePage(f, kinds), found);
             ReadImages(source);
+            ReadLegend(source);
+        }
+
+        public bool ReadLegend(WdsSource source)
+        {
+            if (LegendReader.ReadFiles(source.LanguageFolder) is not { } legend)
+                return false;
+            StoreDocument(LibraryFormat.Legend, legend.Html);
+            foreach (var (name, data) in legend.Pictures)
+                StoreImage(LibraryFormat.Legend + name, data);
+            return true;
+
+            void StoreDocument(string name, string text)
+            {
+                using var find = Command("SELECT id FROM content WHERE hash = $hash", "$hash");
+                using var insert = Command("INSERT INTO content (hash, title, data) VALUES ($hash, '', $data) RETURNING id", "$hash", "$data");
+                using var insertVersion = Command("INSERT OR REPLACE INTO version VALUES ($doc, $edition, $content, $kind)", "$doc", "$edition", "$content", "$kind");
+                byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(text));
+                long id = (long?)Scalar(find, hash) ?? (long)Scalar(insert, hash, LibraryFormat.Pack(text))!;
+                Run(insertVersion, name, source.Edition, id, (int)DocKind.Other);
+            }
+
+            void StoreImage(string name, byte[] data)
+            {
+                using var find = Command("SELECT id FROM image WHERE hash = $hash", "$hash");
+                using var insert = Command("INSERT INTO image (hash, data) VALUES ($hash, $data) RETURNING id", "$hash", "$data");
+                using var insertVersion = Command("INSERT OR REPLACE INTO image_version VALUES ($name, $edition, $image)", "$name", "$edition", "$image");
+                byte[] hash = SHA256.HashData(data);
+                long id = (long?)Scalar(find, hash) ?? (long)Scalar(insert, hash, data)!;
+                Run(insertVersion, name, source.Edition, id);
+            }
         }
 
         void ReadDocuments(WdsSource source, BuildPhase phase, string folder, string pattern, Func<string, Prepared> prepare, HashSet<string> found)

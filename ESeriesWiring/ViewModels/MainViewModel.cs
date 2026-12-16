@@ -40,6 +40,7 @@ public sealed class MainViewModel : ObservableObject
         ];
         BottomItems =
         [
+            new NavItem("Nav.Help", "\uE897", new HelpViewModel(Workspace.Legend)),
             new NavItem("Nav.Settings", "", new SettingsViewModel()),
             new NavItem("Nav.About", "", new AboutViewModel()),
         ];

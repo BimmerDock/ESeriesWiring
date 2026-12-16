@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/banner-hu.png" alt="ESeries Wiring: kapcsolási rajz, mellette az üzemanyag-szivattyú helye és csatlakozója">
+  <img src="docs/banner-hu.png" alt="ESeries Wiring: kapcsolási rajz, mellette az üzemanyag-szivattyú beépítési helye">
 </p>
 
 ---
@@ -33,7 +33,7 @@ a nálad meglévő WDS-t, és onnantól ezek nélkül, gyorsan és kereshetően 
 ## Funkciók
 
 <p align="center">
-  <img src="docs/features-hu.png" alt="Az ESeries Wiring funkciói: autók képről, kattintható rajzok, keresés, v12 és v15 egyben, vezetékszínek, szűrő, magyar és angol, hordozható">
+  <img src="docs/features-hu.png" alt="Az ESeries Wiring funkciói: autók képről, kattintható rajzok, keresés, v12 és v15 egyben, vezetékszínek és jelmagyarázat, szűrő, magyar és angol, hordozható">
 </p>
 
 - **Autóválasztás képről**, a legutóbb használtak elöl.
@@ -46,7 +46,10 @@ a nálad meglévő WDS-t, és onnantól ezek nélkül, gyorsan és kereshetően 
   lábkiosztása, és az összes rajz, amin rajta van.
 - **Vezetékszínek** a feliratok alatt (BR/SW…), rámutatva kiírva is.
 - **Szűrő** motorra, gyártási hónapra és kormányoldalra. Csak azt rejti el, ami biztosan másik autóhoz tartozik.
-- Lapok, vissza és előre, nagyítás görgővel (a mértéke látszik), keresés a rajzon belül, nyomtatás.
+- Lapok, vissza és előre, nagyítás görgővel (a mértéke látszik), keresés a rajzon belül.
+- **Nyomtatás**: a teljes rajz, csak a felnagyított rész, vagy nagyban, legfeljebb 4 vagy 9 összeilleszthető lapra.
+- **Jelmagyarázat** a rajz mellett: mit jelentenek a rajzjelek (a saját WDS-edből) és a vezetékszínek kódjai.
+- **Beépített súgó** az összes billentyűvel (F1). A lista elrejthető, így a rajz teljes szélességben látszik.
 - A beépítési hely és a leírások képei kattintásra középen, nagyban nyílnak meg, ott is nagyíthatók.
 - **Angol és magyar** felület, világos és sötét téma, egyetlen hordozható `.exe`, telepítés és rendszergazdai jog nélkül.
 
@@ -58,7 +61,12 @@ A rajzok és leírások szövege egyelőre angol.
 |---|---|
 | <img src="docs/cars-hu.png" alt="Az autók a képükkel"> | <img src="docs/diagram-hu.png" alt="Kapcsolási rajz sötét témával, jobb oldalt a kattintott alkatrész adataival"> |
 
-> A képeken látható autók, rajzok és ábrák ehhez az oldalhoz készültek, kitaláltak. Az app a saját WDS-ed tartalmát mutatja.
+| Keresés, a találatok a rajzon is jelölve | Jelmagyarázat a rajz mellett |
+|---|---|
+| <img src="docs/search-hu.png" alt="Keresés az üzemanyag-szivattyúra, a találat a rajzon is kiemelve"> | <img src="docs/legend-hu.png" alt="Jelmagyarázat a vezetékszínekkel és a rajzjelekkel"> |
+
+> A képeken látható rajzok, fotók és szövegek a felhasználó BMW WDS-éből származnak, © BMW AG. Csak az app működését mutatják
+> be; maga az app nem tartalmazza őket.
 
 ## Követelmények
 
@@ -82,10 +90,12 @@ WDS-mappák már nem kellenek hozzá. Átmásolhatod egy másik gépre is, ott a
 | Ctrl+K | keresés az autóban |
 | Ctrl+F | keresés a rajzon vagy az oldalon |
 | Ctrl+kattintás, középső gomb | megnyitás új lapon |
+| Ctrl+B | lista elrejtése vagy mutatása |
 | Ctrl+W | lap bezárása |
 | Alt+Balra / Alt+Jobbra | vissza / előre |
 | görgő, +, −, 0 | nagyítás, kicsinyítés, teljes rajz |
 | Ctrl+P | nyomtatás |
+| F1 | súgó |
 
 ## Hogyan működik
 
@@ -114,12 +124,13 @@ dotnet test ESeriesWiring.Tests/ESeriesWiring.Tests.csproj
 dotnet run --project ESeriesWiring
 ```
 
-> BMW-adatot (rajzot, képet, könyvtárfájlt, vagy ezeket mutató képernyőképet) soha ne commitolj. A tesztek egy kitalált,
-> pár fájlos WDS-sel dolgoznak.
+> BMW-adatot (rajzot, képet, könyvtárfájlt) soha ne commitolj, az egyetlen kivétel a `docs` néhány képernyőképe. A tesztek egy
+> kitalált, pár fájlos WDS-sel dolgoznak.
 
 ## Licenc
 
-[MIT](LICENSE) © 2026 [BimmerDock](https://bimmerdock.com). A licenc az appra vonatkozik, a WDS tartalmára nem.
+[MIT](LICENSE) © 2026 [BimmerDock](https://bimmerdock.com). A licenc az appra vonatkozik, a WDS tartalmára és
+a képernyőképeken látható részére nem.
 
 Nem kapcsolódik a BMW AG-hez, és a BMW AG nem támogatja vagy hagyja jóvá. A BMW és a WDS név a jogtulajdonosé. Használata
 saját felelősségre történik: a rajzok olyan régiek, mint a WDS, ezért mérj, mielőtt bármit elvágsz vagy bekötsz. A program

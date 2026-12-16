@@ -44,6 +44,15 @@ public partial class MainWindow : Window
         Activate();
     }
 
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        if (e.Key != Key.F1 || e.Handled)
+            return;
+        Navigation.GoTo<HelpViewModel>();
+        e.Handled = true;
+    }
+
     /// <summary>The back and forward buttons of the mouse.</summary>
     protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
     {

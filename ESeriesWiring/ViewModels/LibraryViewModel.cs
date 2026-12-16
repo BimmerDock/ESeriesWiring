@@ -188,7 +188,7 @@ public sealed class LibraryViewModel : PageViewModel
             OnPropertyChanged(name);
     }
 
-    static IReadOnlyList<string> FixedDrives() =>
+    internal static IReadOnlyList<string> FixedDrives() =>
         DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType is DriveType.Fixed or DriveType.Removable or DriveType.CDRom).Select(d => d.RootDirectory.FullName).ToList();
 
     void ChooseFolder()

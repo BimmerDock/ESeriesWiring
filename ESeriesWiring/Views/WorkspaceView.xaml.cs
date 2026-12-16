@@ -13,10 +13,16 @@ namespace ESeriesWiring.Views;
 public partial class WorkspaceView : UserControl
 {
     WorkspaceViewModel? viewModel;
+    /// <summary>Its width before the tree was hidden; null while it is shown.</summary>
+    GridLength? treeWidth;
+    /// <summary>The tree gave its room to the panel on the right and comes back when that closes.</summary>
+    bool treeMadeRoom;
 
     public WorkspaceView()
     {
         InitializeComponent();
+        UpdateTreeButton();
+        Localization.Loc.Instance.LanguageChanged += (_, _) => UpdateTreeButton();
         WireToggle.Click += (_, _) =>
         {
             AppSettings.Current.WireColours = WireToggle.IsChecked == true;
@@ -34,6 +40,7 @@ public partial class WorkspaceView : UserControl
         });
         DependencyPropertyDescriptor.FromProperty(FlowDocumentScrollViewer.ZoomProperty, typeof(FlowDocumentScrollViewer)).AddValueChanged(PageBox, (_, _) => ShowZoom());
         DataContextChanged += (_, _) => Attach(DataContext as WorkspaceViewModel);
+        SizeChanged += (_, _) => FitTree();
         IsVisibleChanged += (_, _) =>
         {
             if (!IsVisible)
@@ -42,7 +49,13 @@ public partial class WorkspaceView : UserControl
             WireToggle.IsChecked = AppSettings.Current.WireColours;
             DiagramBox.AlwaysLight = AppSettings.Current.LightDiagrams;
             // So that the shortcuts work right away
-            Dispatcher.BeginInvoke(Search.FocusBox, System.Windows.Threading.DispatcherPriority.Input);
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (treeWidth == null)
+                    Search.FocusBox();
+                else
+                    TreeButton.Focus();
+            }, System.Windows.Threading.DispatcherPriority.Input);
         };
     }
 
@@ -54,12 +67,14 @@ public partial class WorkspaceView : UserControl
         {
             viewModel.NodeRevealed -= OnNodeRevealed;
             viewModel.DocumentOpening -= OnDocumentOpening;
+            viewModel.PropertyChanged -= OnViewModelChanged;
         }
         viewModel = value;
         if (viewModel != null)
         {
             viewModel.NodeRevealed += OnNodeRevealed;
             viewModel.DocumentOpening += OnDocumentOpening;
+            viewModel.PropertyChanged += OnViewModelChanged;
         }
     }
 
@@ -77,6 +92,81 @@ public partial class WorkspaceView : UserControl
     }
 
     // ---- The tree ------------------------------------------------------------------------------------------------
+
+    void OnToggleTree(object sender, RoutedEventArgs e) => ToggleTree();
+
+    void ToggleTree()
+    {
+        treeMadeRoom = false;
+        ShowTree(treeWidth != null);
+    }
+
+    void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(WorkspaceViewModel.ShowComponent) or nameof(WorkspaceViewModel.ShowLegend))
+            FitTree();
+    }
+
+    /// <summary>In a narrow window the tree becomes narrower, or makes room completely, while the panel on the right is open.</summary>
+    void FitTree()
+    {
+        // The panel with its margin, and the splitter with what the buttons above a diagram need
+        const double panel = 328, diagram = 12 + 400, least = 240, most = 640;
+        bool isPanelOpen = viewModel is { ShowLegend: true } or { ShowComponent: true };
+        double room = ActualWidth - diagram - (isPanelOpen ? panel : 0);
+        TreeColumn.MaxWidth = Math.Clamp(room, least, most);
+        if (room < least && treeWidth == null && ActualWidth > 0)
+        {
+            treeMadeRoom = true;
+            ShowTree(false);
+        }
+        else if (room >= least && treeMadeRoom)
+        {
+            treeMadeRoom = false;
+            ShowTree(true);
+        }
+    }
+
+    /// <summary>Without the tree, the diagram has its room too.</summary>
+    void ShowTree(bool show)
+    {
+        if (show == (treeWidth == null))
+            return;
+        if (show)
+        {
+            TreeColumn.Width = treeWidth!.Value;
+            TreeColumn.MinWidth = 240;
+            treeWidth = null;
+        }
+        else
+        {
+            treeWidth = TreeColumn.Width;
+            TreeColumn.MinWidth = 0;
+            TreeColumn.Width = new GridLength(0);
+            // The shortcuts need the focus to stay in here
+            if (TreePane.IsKeyboardFocusWithin)
+                TreeButton.Focus();
+        }
+        TreePane.Visibility = TreeSplitter.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        UpdateTreeButton();
+    }
+
+    void UpdateTreeButton()
+    {
+        bool shown = treeWidth == null;
+        TreeButton.ToolTip = Localization.Loc.T(shown ? "Tree.Hide" : "Tree.Show");
+        TreeButtonGlyph.Text = shown ? "\uE89F" : "\uE8A0";
+        TreeButton.Margin = new Thickness(shown ? 0 : 8, 2, 6, 0);
+    }
+
+    void FocusSearch()
+    {
+        treeMadeRoom = false;
+        ShowTree(true);
+        // The box has no place yet when the tree was hidden
+        UpdateLayout();
+        Search.FocusBox();
+    }
 
     static T? Above<T>(object? source) where T : DependencyObject
     {
@@ -300,9 +390,36 @@ public partial class WorkspaceView : UserControl
             Dispatcher.BeginInvoke(EnlargedBox.Focus, System.Windows.Threading.DispatcherPriority.Input);
     }
 
-    void OnPrint(object sender, RoutedEventArgs e) => Print();
+    void OnPrint(object sender, RoutedEventArgs e) => OfferPrint();
 
-    void Print()
+    /// <summary>A text simply gets printed; of a drawing one can have the whole, what is in the window, or a large one on several pages.</summary>
+    void OfferPrint()
+    {
+        if (viewModel?.SelectedTab is not { } tab)
+            return;
+        if (tab.Diagram == null && tab.Picture == null)
+        {
+            Print(PrintExtent.Whole);
+            return;
+        }
+        var menu = new ContextMenu { PlacementTarget = PrintButton, Placement = PlacementMode.Bottom };
+        Add("Print.Whole", PrintExtent.Whole);
+        Add("Print.Visible", PrintExtent.Visible, ActiveView.Magnification > 1.001);
+        menu.Items.Add(new Separator());
+        Add("Print.Pages4", PrintExtent.Pages4);
+        Add("Print.Pages9", PrintExtent.Pages9);
+        menu.IsOpen = true;
+
+        void Add(string key, PrintExtent extent, bool enabled = true)
+        {
+            var item = new MenuItem { Header = Localization.Loc.T(key), IsEnabled = enabled };
+            // After the menu has closed: the dialog of the printer belongs to the window
+            item.Click += (_, _) => Dispatcher.BeginInvoke(() => Print(extent));
+            menu.Items.Add(item);
+        }
+    }
+
+    void Print(PrintExtent extent)
     {
         if (viewModel?.SelectedTab is not { } tab)
             return;
@@ -310,9 +427,9 @@ public partial class WorkspaceView : UserControl
         try
         {
             if (tab.Diagram is { } diagram)
-                Printer.Print(diagram, title, WireToggle.IsChecked == true);
+                Printer.Print(diagram, extent, DiagramBox.VisiblePart, title, WireToggle.IsChecked == true);
             else if (tab.Picture is { } picture)
-                Printer.Print(picture, title);
+                Printer.Print(picture, extent, PictureBox.VisiblePart, title);
             else if (tab.Page is { } page)
                 Printer.Print(page, title);
         }
@@ -340,7 +457,7 @@ public partial class WorkspaceView : UserControl
         switch (Keyboard.Modifiers, key)
         {
             case (ModifierKeys.Control, Key.K):
-                Search.FocusBox();
+                FocusSearch();
                 break;
             case (ModifierKeys.Control, Key.F):
                 if (viewModel.SelectedTab?.IsPage == true)
@@ -348,19 +465,25 @@ public partial class WorkspaceView : UserControl
                 else if (viewModel.SelectedTab?.IsDiagram == true)
                     FindBox.FocusBox();
                 else
-                    Search.FocusBox();
+                    FocusSearch();
+                break;
+            case (ModifierKeys.Control, Key.B):
+                ToggleTree();
                 break;
             case (ModifierKeys.Control, Key.W or Key.F4):
                 viewModel.CloseTabCommand.Execute(null);
                 break;
             case (ModifierKeys.Control, Key.P):
-                Print();
+                OfferPrint();
                 break;
             case (ModifierKeys.Alt, Key.Left):
                 viewModel.SelectedTab?.Go(-1);
                 break;
             case (ModifierKeys.Alt, Key.Right):
                 viewModel.SelectedTab?.Go(1);
+                break;
+            case (ModifierKeys.None, Key.Escape) when viewModel.ShowLegend && Keyboard.FocusedElement is not TextBox:
+                viewModel.ShowLegend = false;
                 break;
             case (ModifierKeys.None, Key.Escape) when viewModel.HasComponent && Keyboard.FocusedElement is not TextBox:
                 viewModel.CloseComponentCommand.Execute(null);

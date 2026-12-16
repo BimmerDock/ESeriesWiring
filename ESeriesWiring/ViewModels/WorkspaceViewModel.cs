@@ -73,7 +73,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     TabViewModel? selectedTab;
     ComponentViewModel? component;
     EnlargedPicture? enlarged;
-    bool showFilter;
+    bool showFilter, showLegend;
 
     public WorkspaceViewModel() : base("Nav.Diagrams")
     {
@@ -84,6 +84,8 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         OpenNodeCommand = new RelayCommand(p => { if (p is WdsNode node) OpenNode(node, newTab: Keyboard.Modifiers == ModifierKeys.Control); });
         CloseTabCommand = new RelayCommand(p => CloseTab(p as TabViewModel ?? selectedTab));
         CloseComponentCommand = new RelayCommand(() => Component = null);
+        ToggleLegendCommand = new RelayCommand(() => ShowLegend = !ShowLegend);
+        CollapseTreeCommand = new RelayCommand(CollapseTree);
         ClearQueryCommand = new RelayCommand(() => Query = "");
         ToggleFilterCommand = new RelayCommand(() => ShowFilter = !ShowFilter);
         ClearFilterCommand = new RelayCommand(ClearFilter);
@@ -112,6 +114,10 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     public ICommand CloseTabCommand { get; }
 
     public ICommand CloseComponentCommand { get; }
+
+    public ICommand ToggleLegendCommand { get; }
+
+    public ICommand CollapseTreeCommand { get; }
 
     public ICommand ClearQueryCommand { get; }
 
@@ -208,8 +214,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
             OnPropertyChanged(nameof(Engines));
             RebuildTree();
             _ = SearchAsync();
-            if (component != null)
-                OpenComponent(component.Code);
+            RefreshComponent();
         }
     }
 
@@ -309,8 +314,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         OnFilterChanged(save: true);
         RebuildTree();
         _ = SearchAsync();
-        if (component != null)
-            OpenComponent(component.Code);
+        RefreshComponent();
     }
 
     void ClearFilter()
@@ -398,6 +402,22 @@ public sealed partial class WorkspaceViewModel : PageViewModel
                 }
             }
             return any;
+        }
+    }
+
+    /// <summary>Back to the beginning: no search, and all folders closed.</summary>
+    void CollapseTree()
+    {
+        Query = "";
+        Close(Roots);
+
+        static void Close(IEnumerable<TreeNodeViewModel> nodes)
+        {
+            foreach (var node in nodes.Where(n => n.IsExpanded))
+            {
+                Close(node.Children);
+                node.IsExpanded = false;
+            }
         }
     }
 
@@ -502,12 +522,28 @@ public sealed partial class WorkspaceViewModel : PageViewModel
             if (SetProperty(ref component, value))
             {
                 OnPropertyChanged(nameof(HasComponent));
+                OnPropertyChanged(nameof(ShowComponent));
                 OnPropertyChanged(nameof(SelectedCode));
             }
         }
     }
 
     public bool HasComponent => component != null;
+
+    /// <summary>The legend takes the place of the details on the right.</summary>
+    public bool ShowComponent => component != null && !showLegend;
+
+    public bool ShowLegend
+    {
+        get => showLegend;
+        set
+        {
+            if (SetProperty(ref showLegend, value))
+                OnPropertyChanged(nameof(ShowComponent));
+        }
+    }
+
+    public LegendViewModel Legend { get; } = new();
 
     /// <summary>Marked in the diagrams.</summary>
     public string? SelectedCode => component?.Code;
@@ -570,8 +606,17 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
     public void OpenComponent(string code)
     {
-        if (car != null)
-            Component = new ComponentViewModel(car, code, filter);
+        if (car == null)
+            return;
+        ShowLegend = false;
+        Component = new ComponentViewModel(car, code, filter);
+    }
+
+    /// <summary>The same component for another filter, edition or language.</summary>
+    void RefreshComponent()
+    {
+        if (car != null && component != null)
+            Component = new ComponentViewModel(car, component.Code, filter);
     }
 
     /// <summary>A code in a diagram or text was clicked; with Ctrl its first document opens in a new tab.</summary>
@@ -602,8 +647,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         OnCarChanged();
         RebuildTree();
         _ = SearchAsync();
-        if (component != null)
-            OpenComponent(component.Code);
+        RefreshComponent();
         foreach (var tab in Tabs)
             tab.Refresh();
     }

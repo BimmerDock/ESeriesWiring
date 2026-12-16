@@ -86,6 +86,19 @@ public abstract class ZoomView : FrameworkElement
     /// <summary>1 is the whole drawing in the window.</summary>
     public double Magnification => Source == null || ActualWidth < 1 || Extent.Width <= 0 ? 1 : Zoom / FitZoom;
 
+    /// <summary>The part of the drawing that is in the window, in the units of the drawing.</summary>
+    public Rect VisiblePart
+    {
+        get
+        {
+            if (Source == null || ActualWidth < 1 || ActualHeight < 1)
+                return Extent;
+            var part = new Rect(ToDrawing(new Point(0, 0)), ToDrawing(new Point(ActualWidth, ActualHeight)));
+            part.Intersect(Extent);
+            return part;
+        }
+    }
+
     public event Action? ZoomChanged;
 
     protected override int VisualChildrenCount => 1;

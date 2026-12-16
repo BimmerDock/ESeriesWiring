@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Media;
 using ESeriesWiring.Core.Diagrams;
@@ -24,6 +25,28 @@ public static class DiagramRenderer
     public static readonly Color DarkPaper = Color.FromRgb(0x20, 0x20, 0x20);
     const byte DarkInk = 0xE8;
 
+    static readonly ConditionalWeakTable<Diagram, object> Areas = [];
+
+    /// <summary>
+    /// The size the diagram gives, and what is missing of its texts: names at the edge of some diagrams go on beyond it.
+    /// </summary>
+    public static Rect AreaOf(Diagram diagram) => (Rect)Areas.GetValue(diagram, static d =>
+    {
+        var given = new Rect(d.X, d.Y, d.Width, d.Height);
+        var area = given;
+        foreach (var text in d.Texts.Where(t => given.Contains(t.X, t.Y)))
+        {
+            var line = Format(text.Text, text.Size, Brushes.Black);
+            var bounds = new Rect(text.X, text.Y - line.Baseline, line.Width, line.Height);
+            if (!given.Contains(bounds))
+                area.Union(Rect.Inflate(bounds, text.Size * 0.4, 0));
+        }
+        return area;
+    });
+
+    static FormattedText Format(string text, double size, Brush brush) =>
+        new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, size, brush, 1);
+
     /// <param name="accent">The colour of the component codes that can be clicked.</param>
     /// <returns>The drawing, its texts, and the wire labels for <see cref="DrawWires"/>.</returns>
     public static (Drawing Drawing, IReadOnlyList<DiagramSpot> Spots, IReadOnlyList<WireMark> Wires) Render(Diagram diagram, bool dark, Color accent)
@@ -34,15 +57,16 @@ public static class DiagramRenderer
         var brushes = new Dictionary<string, Brush>();
         var accentBrush = new SolidColorBrush(accent);
         var ink = BrushOf("#000000");
+        var area = AreaOf(diagram);
         using (var dc = drawing.Open())
         {
-            dc.DrawRectangle(BrushOf("#FFFFFF"), null, new Rect(diagram.X, diagram.Y, diagram.Width, diagram.Height));
+            dc.DrawRectangle(BrushOf("#FFFFFF"), null, area);
             foreach (var shape in diagram.Shapes)
                 DrawShape(dc, shape);
             foreach (var text in diagram.Texts)
                 DrawText(dc, text);
         }
-        drawing.ClipGeometry = new RectangleGeometry(new Rect(diagram.X, diagram.Y, diagram.Width, diagram.Height));
+        drawing.ClipGeometry = new RectangleGeometry(area);
         drawing.Freeze();
         return (drawing, spots, labels.Select(MarkOf).ToList());
 
@@ -108,8 +132,7 @@ public static class DiagramRenderer
             double x = text.X;
             foreach (var run in text.Runs)
             {
-                var formatted = new FormattedText(run.Text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, text.Size,
-                    run.Code == null ? ink : accentBrush, 1);
+                var formatted = Format(run.Text, text.Size, run.Code == null ? ink : accentBrush);
                 dc.DrawText(formatted, new Point(x, text.Y - formatted.Baseline));
                 if (run.Text.Trim().Length > 0)
                 {

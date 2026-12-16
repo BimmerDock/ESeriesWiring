@@ -18,6 +18,9 @@ static class LibraryFormat
     /// <summary>"ESWL" as number: tells our files from other SQLite files.</summary>
     public const int ApplicationId = 0x4553574C;
 
+    /// <summary>The explanation of the symbols is stored like a document of this name, and its pictures like others with this prefix.</summary>
+    public const string Legend = "legend/";
+
     public const string Schema = """
         CREATE TABLE edition (id INTEGER PRIMARY KEY, version TEXT NOT NULL, disc TEXT NOT NULL, date TEXT NOT NULL, language TEXT NOT NULL, imported TEXT NOT NULL);
         CREATE TABLE model (code TEXT NOT NULL, edition INTEGER NOT NULL, position INTEGER NOT NULL, tree TEXT NOT NULL, series TEXT NOT NULL, chassis TEXT NOT NULL,

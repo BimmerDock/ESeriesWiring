@@ -129,6 +129,42 @@ public sealed class LibraryTests : IDisposable
     }
 
     [Fact]
+    public void Reads_the_legend_with_its_pictures()
+    {
+        var library = wds.Build();
+        var legend = library.ReadLegend()!;
+        Assert.Equal(["symbol01", "symbol09"], legend.Symbols.Select(s => s.Name));
+        Assert.Equal(["A box"], legend.Symbols[0].Text);
+        Assert.Equal(["(1) One", "(2) Two"], legend.Symbols[1].Text);
+        Assert.Equal((byte)'9', legend.Symbols[1].Picture[^1]);
+        Assert.Equal([("BL", "Blue")], legend.Colours);
+        // It belongs to no car, so it is neither counted nor found
+        Assert.Equal(4, library.Count().Documents);
+        Assert.Empty(library.SearchText("box"));
+    }
+
+    [Fact]
+    public void The_legend_can_be_added_to_an_older_library()
+    {
+        string page = Path.Combine(wds.Sources[0].LanguageFolder, "e99", "symbols.htm"), old = Path.Combine(wds.Sources[1].LanguageFolder, "e99", "symbols.htm");
+        string text = File.ReadAllText(page);
+        File.Delete(page);
+        File.Delete(old);
+        // Stays open meanwhile, as it does in the app
+        var library = wds.Build();
+        Assert.Null(library.ReadLegend());
+        Assert.False(LibraryBuilder.AddLegend(wds.LibraryFile, wds.Sources[0]));
+        Assert.Null(library.ReadLegend());
+        File.WriteAllText(page, text);
+        Assert.True(LibraryBuilder.AddLegend(wds.LibraryFile, wds.Sources[0]));
+        Assert.Equal(2, library.ReadLegend()!.Symbols.Count);
+        // Once more does no harm
+        Assert.True(LibraryBuilder.AddLegend(wds.LibraryFile, wds.Sources[0]));
+        Assert.Equal(2, library.ReadLegend()!.Symbols.Count);
+        Assert.Equal("BR/GE", library.ReadDiagram(library.GetVersions("SP1")[0]).Texts[^1].Text);
+    }
+
+    [Fact]
     public void An_edition_can_be_added_later()
     {
         LibraryBuilder.Build(wds.LibraryFile, [wds.Sources[1]], keep: false, null, CancellationToken.None);

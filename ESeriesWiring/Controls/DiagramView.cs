@@ -96,7 +96,7 @@ public sealed class DiagramView : ZoomView
 
     protected override object? Source => Diagram;
 
-    protected override Rect Extent => Diagram is { } d ? new Rect(d.X, d.Y, d.Width, d.Height) : Rect.Empty;
+    protected override Rect Extent => Diagram is { } d ? DiagramRenderer.AreaOf(d) : Rect.Empty;
 
     protected override Cursor IdleCursor => hover?.Code == null ? Cursors.Arrow : Cursors.Hand;
 

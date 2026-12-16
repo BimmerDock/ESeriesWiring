@@ -65,7 +65,7 @@ public sealed partial class WiringLibrary
     public (int Documents, int Images) Count()
     {
         using var connection = Connect();
-        return (Query(connection, "SELECT count(DISTINCT doc) FROM version", r => r.GetInt32(0)).First(),
+        return (Query(connection, $"SELECT count(DISTINCT doc) FROM version WHERE doc <> '{LibraryFormat.Legend}'", r => r.GetInt32(0)).First(),
             Query(connection, "SELECT count(*) FROM image", r => r.GetInt32(0)).First());
     }
 
@@ -121,6 +121,18 @@ public sealed partial class WiringLibrary
         using var connection = Connect();
         return Query(connection, "SELECT i.data FROM image_version v JOIN image i ON i.id = v.image WHERE v.name = $name ORDER BY abs(v.edition - $edition) LIMIT 1",
             r => (byte[])r[0], ("$name", Path.GetFileNameWithoutExtension(name)), ("$edition", edition)).FirstOrDefault();
+    }
+
+    /// <summary>What the symbols and wire colours mean; null in a library from before it was read in too.</summary>
+    public Legend? ReadLegend()
+    {
+        if (GetVersions(LibraryFormat.Legend) is not [var version, ..])
+            return null;
+        using var connection = Connect();
+        // Not ReadImage: that takes the name for a file with a path
+        return LegendReader.Read(ReadContent(version.ContentId), name =>
+            Query(connection, "SELECT i.data FROM image_version v JOIN image i ON i.id = v.image WHERE v.name = $name ORDER BY v.edition DESC LIMIT 1",
+                r => (byte[])r[0], ("$name", LibraryFormat.Legend + name)).FirstOrDefault());
     }
 
     /// <summary>The diagrams of all cars in which a component or connector can be seen.</summary>

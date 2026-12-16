@@ -44,6 +44,8 @@ public partial class StringsTests
         // Keys put together in code
         used.UnionWith(Enum.GetNames<Core.Wds.DocKind>().Select(k => "Kind." + k));
         used.UnionWith(Enum.GetNames<Core.Library.BuildPhase>().Select(p => "Import.Phase." + p));
+        used.UnionWith(Enumerable.Range(1, 8).Select(n => $"Legend.symbol0{n}"));
+        used.UnionWith(ViewModels.HelpViewModel.Contents.SelectMany(s => s.Items).Select(i => i.Key + ".Text"));
         used.UnionWith(Core.Diagrams.WireColours.All.Select(c => "Wire." + c.Code));
 
         Assert.NotEmpty(used);
@@ -60,6 +62,6 @@ public partial class StringsTests
     private static partial Regex XamlKey();
 
     // Every string literal shaped like a key of one of the areas
-    [GeneratedRegex(@"""((?:App|Nav|Shell|Common|Update|Error|Kind|Wire|Cars?|Series|Workspace|Edition|Tree|Filter|Search|Tab|Tool|Doc|Component|Library|Import|Settings|About)\.[\w.]+)""")]
+    [GeneratedRegex(@"""((?:App|Nav|Shell|Common|Update|Error|Kind|Wire|Cars?|Series|Workspace|Edition|Tree|Filter|Search|Tab|Tool|Print|Legend|Help|Doc|Component|Library|Import|Settings|About)\.[\w.]+)""")]
     private static partial Regex CodeKey();
 }
