@@ -17,6 +17,10 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/BimmerDock/ESeriesWiring/releases/latest/download/ESeriesWiring.exe"><b>⬇️ Download ESeriesWiring.exe</b></a> · <a href="https://github.com/BimmerDock/ESeriesWiring/releases">all releases</a>
+</p>
+
+<p align="center">
   <img src="docs/banner.png" alt="ESeries Wiring: a wiring diagram with the location of the fuel pump beside it">
 </p>
 
@@ -74,15 +78,16 @@ The texts of the diagrams and descriptions are in English for now.
 
 ## Download and usage
 
-> There is no release yet. Until then the app can be built from the source, see [Development](#development).
-
-1. Start `ESeriesWiring.exe` and click **Read in the WDS**.
+1. Download [`ESeriesWiring.exe`](https://github.com/BimmerDock/ESeriesWiring/releases/latest/download/ESeriesWiring.exe) from the [latest release](https://github.com/BimmerDock/ESeriesWiring/releases/latest),
+   start it and click **Read in the WDS**.
 2. The app looks for WDS on your drives, or choose its folder (the one that contains `release`).
 3. Reading in takes a minute or two, depending on the PC. Both editions together need about 850 MB. The WDS folders are only read.
 4. Choose a car.
 
 The library is a single file: `C:\ProgramData\BimmerDock\Wiring\wds.wdslib`. It stays when you update the app, and the
 WDS folders are not needed any more. You can copy it to another PC and open it there with *Settings → Open another library*.
+
+> **Windows SmartScreen** may warn you on the first start because the exe is not code-signed. Click *More info* → *Run anyway*.
 
 | Key | |
 |---|---|
@@ -136,5 +141,7 @@ warranty of any kind.
 
 ## Changelog
 
-- **0.1.0** (not released yet): reading in WDS v12 and v15, cars by picture, diagrams with wire colours, component details,
+- **0.2.0**: first release. Legend, printing the visible part or on several pages, hiding the list, closing all folders,
+  built-in help; names at the edge of a diagram are not cut off any more
+- **0.1.0** (not released): reading in WDS v12 and v15, cars by picture, diagrams with wire colours, component details,
   search, filter by engine, month of production and steering side, tabs, printing

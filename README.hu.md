@@ -17,6 +17,10 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/BimmerDock/ESeriesWiring/releases/latest/download/ESeriesWiring.exe"><b>⬇️ ESeriesWiring.exe letöltése</b></a> · <a href="https://github.com/BimmerDock/ESeriesWiring/releases">összes kiadás</a>
+</p>
+
+<p align="center">
   <img src="docs/banner-hu.png" alt="ESeries Wiring: kapcsolási rajz, mellette az üzemanyag-szivattyú beépítési helye">
 </p>
 
@@ -75,15 +79,17 @@ A rajzok és leírások szövege egyelőre angol.
 
 ## Letöltés és használat
 
-> Kiadás még nincs. Addig az app a forrásból fordítható le, lásd a [Fejlesztés](#fejlesztés) részt.
-
-1. Indítsd el az `ESeriesWiring.exe`-t, és kattints a **WDS beolvasása** gombra.
+1. Töltsd le az [`ESeriesWiring.exe`](https://github.com/BimmerDock/ESeriesWiring/releases/latest/download/ESeriesWiring.exe)-t a [legújabb kiadásból](https://github.com/BimmerDock/ESeriesWiring/releases/latest),
+   indítsd el, és kattints a **WDS beolvasása** gombra.
 2. Az app megkeresi a WDS-t a meghajtókon, vagy válaszd ki a mappáját (azt, amelyikben a `release` mappa van).
 3. A beolvasás géptől függően egy-két perc. A két kiadás együtt kb. 850 MB helyet foglal. A WDS-mappákat az app csak olvassa.
 4. Válassz autót.
 
 A könyvtár egyetlen fájl: `C:\ProgramData\BimmerDock\Wiring\wds.wdslib`. Az app frissítése után is megmarad, és a
 WDS-mappák már nem kellenek hozzá. Átmásolhatod egy másik gépre is, ott a *Beállítások → Másik könyvtár megnyitása* gombbal nyitható meg.
+
+> A **Windows SmartScreen** az első indításkor figyelmeztethet, mert az exe nincs digitálisan aláírva. *További információ* →
+> *Futtatás mindenképpen*.
 
 | Billentyű | |
 |---|---|
@@ -138,5 +144,7 @@ saját felelősségre történik: a rajzok olyan régiek, mint a WDS, ezért mé
 
 ## Változások
 
-- **0.1.0** (még nincs kiadva): a WDS v12 és v15 beolvasása, autóválasztás képről, rajzok vezetékszínekkel, alkatrészadatok,
+- **0.2.0**: az első kiadás. Jelmagyarázat, a látható rész vagy több lapos nyomtatás, a lista elrejtése, minden mappa
+  bezárása, beépített súgó; a rajz szélén lévő feliratok már nem vágódnak le
+- **0.1.0** (nem jelent meg): a WDS v12 és v15 beolvasása, autóválasztás képről, rajzok vezetékszínekkel, alkatrészadatok,
   keresés, szűrő motorra, gyártási hónapra és kormányoldalra, lapok, nyomtatás
