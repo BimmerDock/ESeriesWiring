@@ -66,6 +66,9 @@
                             <CheckBox IsChecked="{Binding WireColours}">
                                 <TextBlock TextWrapping="Wrap" Text="{l:T Settings.WireColours}"/>
                             </CheckBox>
+                            <CheckBox Margin="0,8,0,0" IsChecked="{Binding PaintWires}">
+                                <TextBlock TextWrapping="Wrap" Text="{l:T Settings.PaintWires}"/>
+                            </CheckBox>
                             <CheckBox Margin="0,8,0,0" IsChecked="{Binding LightDiagrams}">
                                 <TextBlock TextWrapping="Wrap" Text="{l:T Settings.LightDiagrams}"/>
                             </CheckBox>

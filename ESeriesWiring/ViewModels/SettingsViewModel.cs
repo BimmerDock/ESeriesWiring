@@ -70,6 +70,17 @@ public sealed class SettingsViewModel : PageViewModel
         }
     }
 
+    public bool PaintWires
+    {
+        get => AppSettings.Current.PaintWires;
+        set
+        {
+            AppSettings.Current.PaintWires = value;
+            AppSettings.Save();
+            OnPropertyChanged();
+        }
+    }
+
     public bool LightDiagrams
     {
         get => AppSettings.Current.LightDiagrams;

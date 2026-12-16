@@ -17,6 +17,8 @@ public partial class WorkspaceView : UserControl
     GridLength? treeWidth;
     /// <summary>The tree gave its room to the panel on the right and comes back when that closes.</summary>
     bool treeMadeRoom;
+    /// <summary>The setting the button for painted wires began with.</summary>
+    bool? paintSetting;
 
     public WorkspaceView()
     {
@@ -47,6 +49,9 @@ public partial class WorkspaceView : UserControl
                 return;
             // The settings page may have changed these
             WireToggle.IsChecked = AppSettings.Current.WireColours;
+            // The button is only for now: the setting counts at the start and when it is changed
+            if (paintSetting != AppSettings.Current.PaintWires)
+                PaintToggle.IsChecked = paintSetting = AppSettings.Current.PaintWires;
             DiagramBox.AlwaysLight = AppSettings.Current.LightDiagrams;
             // So that the shortcuts work right away
             Dispatcher.BeginInvoke(() =>
@@ -453,7 +458,7 @@ public partial class WorkspaceView : UserControl
         try
         {
             if (tab.Diagram is { } diagram)
-                Printer.Print(diagram, extent, DiagramBox.VisiblePart, title, WireToggle.IsChecked == true);
+                Printer.Print(diagram, extent, DiagramBox.VisiblePart, title, WireToggle.IsChecked == true, PaintToggle.IsChecked == true);
             else if (tab.Picture is { } picture)
                 Printer.Print(picture, extent, PictureBox.VisiblePart, title);
             else if (tab.Page is { } page)

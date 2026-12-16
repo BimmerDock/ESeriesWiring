@@ -69,6 +69,9 @@ public sealed class AppSettings
     /// <summary>Show the colours of the wires below their labels.</summary>
     public bool WireColours { get; set; } = true;
 
+    /// <summary>Draw the wires in their own colours when the app starts.</summary>
+    public bool PaintWires { get; set; } = true;
+
     /// <summary>White paper in the dark theme too.</summary>
     public bool LightDiagrams { get; set; }
 

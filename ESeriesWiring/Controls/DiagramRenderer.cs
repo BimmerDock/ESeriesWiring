@@ -48,8 +48,9 @@ public static class DiagramRenderer
         new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, size, brush, 1);
 
     /// <param name="accent">The colour of the component codes that can be clicked.</param>
+    /// <param name="paintWires">Draw the wires in their own colours, where the diagram tells them.</param>
     /// <returns>The drawing, its texts, and the wire labels for <see cref="DrawWires"/>.</returns>
-    public static (Drawing Drawing, IReadOnlyList<DiagramSpot> Spots, IReadOnlyList<WireMark> Wires) Render(Diagram diagram, bool dark, Color accent)
+    public static (Drawing Drawing, IReadOnlyList<DiagramSpot> Spots, IReadOnlyList<WireMark> Wires) Render(Diagram diagram, bool dark, Color accent, bool paintWires)
     {
         var drawing = new DrawingGroup();
         var spots = new List<DiagramSpot>();
@@ -58,11 +59,17 @@ public static class DiagramRenderer
         var accentBrush = new SolidColorBrush(accent);
         var ink = BrushOf("#000000");
         var area = AreaOf(diagram);
+        var painted = (paintWires ? WireMap.Of(diagram).Pieces : []).ToLookup(p => p.Shape);
         using (var dc = drawing.Open())
         {
             dc.DrawRectangle(BrushOf("#FFFFFF"), null, area);
-            foreach (var shape in diagram.Shapes)
-                DrawShape(dc, shape);
+            for (int i = 0; i < diagram.Shapes.Count; i++)
+            {
+                if (painted.Contains(i))
+                    PaintWires(dc, painted[i], BrushOf(diagram.Shapes[i].Stroke ?? "#000000"), dark ? LightEdgeBrush : EdgeBrush);
+                else
+                    DrawShape(dc, diagram.Shapes[i]);
+            }
             foreach (var text in diagram.Texts)
                 DrawText(dc, text);
         }
@@ -179,9 +186,62 @@ public static class DiagramRenderer
         }
     }
 
+    /// <summary>Draws the wires themselves in their colours; those that are not known stay as they were.</summary>
+    static void PaintWires(DrawingContext dc, IEnumerable<WirePiece> pieces, Brush ink, Brush edge)
+    {
+        var all = pieces.ToList();
+        foreach (var piece in all.Where(p => p.Colours == null))
+            Line(piece, ink, piece.Width, 0, Length(piece));
+        // All edges first, so that they do not cut through the wire where two pieces meet
+        foreach (var piece in all.Where(p => p.Colours != null))
+            Line(piece, edge, piece.Width * (PaintedWidth + 2 * PaintedEdge), 0, Length(piece));
+        foreach (var piece in all.Where(p => p.Colours != null))
+        {
+            double length = Length(piece), width = piece.Width * PaintedWidth;
+            Line(piece, Plain(piece.Colours![0]), width, 0, length);
+            int stripes = piece.Colours.Count - 1;
+            if (stripes == 0)
+                continue;
+            // Like below the labels: the first colour at both ends, and each of the others as often as there is room
+            int bands = Math.Max(1, (int)Math.Round(length / (width * StripeDistance * stripes))) * stripes;
+            double step = length / bands, band = step * 0.4;
+            for (int i = 0; i < bands; i++)
+                Line(piece, Plain(piece.Colours[1 + i % stripes]), width, step * (i + 0.5) - band / 2, step * (i + 0.5) + band / 2, corners: false);
+        }
+
+        void Line(WirePiece piece, Brush brush, double width, double start, double end, bool corners = true)
+        {
+            double length = Length(piece);
+            if (length <= 0)
+                return;
+            var direction = new Vector(piece.To.X - piece.From.X, piece.To.Y - piece.From.Y) / length;
+            var from = new Point(piece.From.X, piece.From.Y);
+            // Around a corner both pieces reach as far as the outer side of the other
+            if (corners && piece.CornerFrom)
+                start -= width / 2;
+            if (corners && piece.CornerTo)
+                end += width / 2;
+            var pen = new Pen(brush, width);
+            pen.Freeze();
+            dc.DrawLine(pen, from + direction * start, from + direction * end);
+        }
+
+        static double Length(WirePiece piece) => (new Point(piece.To.X, piece.To.Y) - new Point(piece.From.X, piece.From.Y)).Length;
+    }
+
+    /// <summary>A painted wire is wider than a black one, because a thin line has no colour.</summary>
+    internal const double PaintedWidth = 1.5;
+
+    /// <summary>Black on dark paper and white on light paper need an edge.</summary>
+    const double PaintedEdge = 0.2;
+
+    /// <summary>From one stripe to the next, in widths of the wire.</summary>
+    const double StripeDistance = 4;
+
     const double WireThickness = 9;
 
     static readonly Brush EdgeBrush = Solid("#808080");
+    static readonly Brush LightEdgeBrush = Solid("#A8A8A8");
 
     static readonly Dictionary<string, Brush> WireBrushes = WireColours.All.ToDictionary(c => c.Code, c => Solid(c.Hex));
 

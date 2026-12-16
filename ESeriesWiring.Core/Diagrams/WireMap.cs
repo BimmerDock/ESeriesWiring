@@ -31,6 +31,12 @@ public sealed record WireLabel(string? Colours, string? Square, string? Signal);
 
 public readonly record struct WireLine(DiagramPoint From, DiagramPoint To);
 
+/// <summary>A piece of a wire as it is drawn, to be drawn in the colour of the wire instead.</summary>
+/// <param name="Shape">The shape of the diagram it is from.</param>
+/// <param name="Colours">The wire first, then its stripes; null where the diagram does not tell them.</param>
+/// <param name="CornerFrom">Another piece goes on from this end at a right angle.</param>
+public sealed record WirePiece(int Shape, DiagramPoint From, DiagramPoint To, double Width, IReadOnlyList<WireColour>? Colours, bool CornerFrom, bool CornerTo);
+
 /// <summary>The colours of the wire right beside a pin or splice.</summary>
 /// <param name="AllKnown">False when the diagram does not write the colour beside each of its pieces there.</param>
 public sealed record WireColoursAt(IReadOnlySet<string> Colours, bool AllKnown);
@@ -108,6 +114,14 @@ public sealed partial class WireMap
     /// <summary>The colours written beside the piece between two neighbouring nodes (the lower number first).</summary>
     readonly Dictionary<(int, int), HashSet<string>> colours = [];
 
+    /// <summary>The thick lines as the file has them, with their dashes.</summary>
+    readonly List<(int Shape, WireLine Line, double Width, double[]? Dash)> drawn = [];
+
+    /// <summary>Shapes that have something else than open thick lines.</summary>
+    readonly HashSet<int> mixed = [];
+
+    readonly Lazy<IReadOnlyList<WirePiece>> pieces;
+
     readonly record struct Box(double Left, double Top, double Right, double Bottom)
     {
         public double Width => Right - Left;
@@ -128,6 +142,7 @@ public sealed partial class WireMap
     {
         this.diagram = diagram;
         unit = LetterHeight(diagram);
+        pieces = new(ColourPieces);
         ReadTexts();
         ReadShapes();
         if (lines.Count == 0)
@@ -137,6 +152,9 @@ public sealed partial class WireMap
     }
 
     public IReadOnlyList<Wire> Wires { get; } = [];
+
+    /// <summary>All of the lines of those shapes that show at least one wire of which the colour is known.</summary>
+    public IReadOnlyList<WirePiece> Pieces => pieces.Value;
 
     /// <summary>The height of the letters, as a measure of the diagram.</summary>
     public double Unit => unit;
@@ -182,8 +200,11 @@ public sealed partial class WireMap
 
     void ReadShapes()
     {
-        foreach (var shape in diagram.Shapes)
+        for (int index = 0; index < diagram.Shapes.Count; index++)
         {
+            var shape = diagram.Shapes[index];
+            if (shape.Fill != null || shape.Opacity < 1)
+                mixed.Add(index);
             var strokes = PathReader.Read(shape.Path, shape.Matrix);
             if (shape.Fill != null && strokes.Count > 0)
             {
@@ -193,23 +214,35 @@ public sealed partial class WireMap
             }
             if (shape.Stroke == null)
                 continue;
-            double width = shape.StrokeWidth * (shape.Matrix is { } m ? Math.Sqrt(Math.Abs(m[0] * m[3] - m[1] * m[2])) : 1);
+            double scale = shape.Matrix is { } m ? Math.Sqrt(Math.Abs(m[0] * m[3] - m[1] * m[2])) : 1, width = shape.StrokeWidth * scale;
+            double[]? dash = shape.Dash?.Select(d => d * scale).ToArray();
             bool thick = width >= unit * 0.3, dashed = shape.Dash != null;
             foreach (var stroke in strokes)
             {
                 var box = BoxOf(stroke);
                 if (!dashed && ReadSign(box, stroke))
+                {
+                    mixed.Add(index);
                     continue;
+                }
                 if (thick)
                 {
                     // A closed thick outline is a frame, not a wire
                     if (stroke.Count > 3 && Near(stroke[0], stroke[^1], 0.1))
+                    {
+                        mixed.Add(index);
                         continue;
+                    }
                     for (int i = 1; i < stroke.Count; i++)
-                        if (!Near(stroke[i - 1], stroke[i], 0.02))
-                            lines.Add(new WireLine(stroke[i - 1], stroke[i]));
+                    {
+                        var line = new WireLine(stroke[i - 1], stroke[i]);
+                        drawn.Add((index, line, width, dash));
+                        if (!Near(line.From, line.To, 0.02))
+                            lines.Add(line);
+                    }
                     continue;
                 }
+                mixed.Add(index);
                 bool flat = box.Height < unit * 0.05;
                 if (stroke.Count == 2 && flat && !dashed && box.Width > unit * 1.2)
                     links.Add(new WireLine(stroke[0], stroke[1]));
@@ -534,6 +567,109 @@ public sealed partial class WireMap
             all.UnionWith(piece);
         }
         return new WireColoursAt(all, known);
+    }
+
+    /// <summary>Each piece with one colour beside it has it as far as the next pin or splice.</summary>
+    Dictionary<(int, int), string> SpreadColours()
+    {
+        var result = new Dictionary<(int, int), string>();
+        var seen = new HashSet<(int, int)>();
+        foreach (var (first, _) in colours)
+        {
+            if (!seen.Add(first))
+                continue;
+            var section = new List<(int A, int B)> { first };
+            for (int i = 0; i < section.Count; i++)
+            {
+                foreach (int end in new[] { section[i].A, section[i].B }.Where(n => !stops.ContainsKey(n)))
+                    foreach (int next in edges[end])
+                        if (seen.Add((Math.Min(end, next), Math.Max(end, next))))
+                            section.Add((Math.Min(end, next), Math.Max(end, next)));
+            }
+            var written = section.SelectMany(s => colours.GetValueOrDefault(s, [])).Distinct().ToList();
+            foreach (var piece in section)
+            {
+                // Where it changes on the way, only the pieces that have their own are sure
+                var here = written.Count == 1 ? written : colours.GetValueOrDefault(piece, []).ToList();
+                if (here.Count == 1)
+                    result[piece] = here[0];
+            }
+        }
+        return result;
+    }
+
+    List<WirePiece> ColourPieces()
+    {
+        var known = SpreadColours().Select(p => (From: nodes[p.Key.Item1], To: nodes[p.Key.Item2], Colours: WireColours.Parse(p.Value)!)).ToList();
+        var result = new List<WirePiece>();
+        foreach (var shape in drawn.Where(d => !mixed.Contains(d.Shape)).GroupBy(d => d.Shape))
+        {
+            var parts = new List<WirePiece>();
+            foreach (var (index, line, width, dash) in shape)
+            {
+                double length = Length(line.From, line.To);
+                if (length == 0)
+                    continue;
+                // How far along the line the colours are known
+                var spans = known.Select(k => (Start: Along(line, k.From), End: Along(line, k.To), k)).Where(s => s.Start != null && s.End != null)
+                    .Select(s => (Start: Math.Min(s.Start!.Value, s.End!.Value), End: Math.Max(s.Start!.Value, s.End!.Value), s.k.Colours))
+                    .Where(s => s.End > unit * 0.05 && s.Start < length - unit * 0.05 && s.End - s.Start > unit * 0.05).OrderBy(s => s.Start).ToList();
+                double at = 0;
+                foreach (var (from, to, here) in spans)
+                {
+                    double start = Math.Max(at, from < unit * 0.25 ? 0 : from), end = to > length - unit * 0.25 ? length : to;
+                    if (end <= start)
+                        continue;
+                    Add(at, start, null);
+                    Add(start, end, here);
+                    at = end;
+                }
+                Add(at, length, null);
+
+                void Add(double start, double end, IReadOnlyList<WireColour>? here)
+                {
+                    foreach (var (a, b) in Dashes(start, end, dash))
+                        parts.Add(new WirePiece(index, At(line, a / length), At(line, b / length), width, here, here != null && a == 0 && IsCorner(line, line.From), here != null && b == length && IsCorner(line, line.To)));
+                }
+            }
+            if (parts.Any(p => p.Colours != null))
+                result.AddRange(parts);
+        }
+        return result;
+
+        // The distance from the beginning; null when the place is not on the (endless) line
+        double? Along(WireLine line, DiagramPoint place)
+        {
+            double length = Length(line.From, line.To), dx = (line.To.X - line.From.X) / length, dy = (line.To.Y - line.From.Y) / length;
+            double x = place.X - line.From.X, y = place.Y - line.From.Y;
+            return Math.Abs(x * dy - y * dx) < unit * 0.2 ? x * dx + y * dy : null;
+        }
+
+        bool IsCorner(WireLine line, DiagramPoint place) => drawn.Any(d => d.Line != line && (Length(d.Line.From, place) < unit * 0.05 || Length(d.Line.To, place) < unit * 0.05)
+            && Math.Abs((d.Line.To.X - d.Line.From.X) * (line.To.X - line.From.X) + (d.Line.To.Y - d.Line.From.Y) * (line.To.Y - line.From.Y)) < 0.01 * Length(d.Line.From, d.Line.To) * Length(line.From, line.To));
+
+        static DiagramPoint At(WireLine line, double part) => new(line.From.X + (line.To.X - line.From.X) * part, line.From.Y + (line.To.Y - line.From.Y) * part);
+    }
+
+    /// <summary>The visible parts between two places of a dashed line, which begins at 0.</summary>
+    static IEnumerable<(double Start, double End)> Dashes(double start, double end, double[]? dash)
+    {
+        if (end <= start)
+            yield break;
+        if (dash == null || dash.Length == 0 || dash.Sum() <= 0)
+        {
+            yield return (start, end);
+            yield break;
+        }
+        double at = 0;
+        // With an odd number, lines and gaps change places every time
+        for (int i = 0; at < end; i++)
+        {
+            double next = at + dash[i % dash.Length];
+            if (i % 2 == 0 && next > start && at < end)
+                yield return (Math.Max(at, start), Math.Min(next, end));
+            at = next;
+        }
     }
 
     void WriteColour(WireLine line, double y, string colour)

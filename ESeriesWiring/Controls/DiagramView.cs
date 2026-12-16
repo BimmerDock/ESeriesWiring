@@ -39,6 +39,10 @@ public sealed class DiagramView : ZoomView
     public static readonly DependencyProperty ShowWireColoursProperty = DependencyProperty.Register(nameof(ShowWireColours), typeof(bool), typeof(DiagramView),
         new FrameworkPropertyMetadata(true, (d, _) => ((DiagramView)d).RedrawMarks()));
 
+    /// <summary>Draw the wires themselves in their colours.</summary>
+    public static readonly DependencyProperty PaintWiresProperty = DependencyProperty.Register(nameof(PaintWires), typeof(bool), typeof(DiagramView),
+        new FrameworkPropertyMetadata(true, (d, _) => ((DiagramView)d).Redraw()));
+
     /// <summary>White paper in the dark theme too.</summary>
     public static readonly DependencyProperty AlwaysLightProperty = DependencyProperty.Register(nameof(AlwaysLight), typeof(bool), typeof(DiagramView),
         new FrameworkPropertyMetadata(false, (d, _) => ((DiagramView)d).Redraw()));
@@ -99,6 +103,12 @@ public sealed class DiagramView : ZoomView
         set => SetValue(ShowWireColoursProperty, value);
     }
 
+    public bool PaintWires
+    {
+        get => (bool)GetValue(PaintWiresProperty);
+        set => SetValue(PaintWiresProperty, value);
+    }
+
     public bool AlwaysLight
     {
         get => (bool)GetValue(AlwaysLightProperty);
@@ -125,7 +135,7 @@ public sealed class DiagramView : ZoomView
     protected override void Draw(DrawingContext dc)
     {
         bool dark = IsDarkTheme && !AlwaysLight;
-        (var drawing, spots, wires) = DiagramRenderer.Render(Diagram!, dark, Accent(dark));
+        (var drawing, spots, wires) = DiagramRenderer.Render(Diagram!, dark, Accent(dark), PaintWires);
         hover = null;
         hoverWire = null;
         UpdateMatches(show: false);
@@ -141,7 +151,10 @@ public sealed class DiagramView : ZoomView
             DiagramRenderer.DrawWires(dc, wires, Zoom);
     }
 
-    /// <summary>Over the wire itself, and at least so wide that it can be seen when the whole diagram is in the window.</summary>
+    /// <summary>
+    /// Over the wire itself, and at least so wide that it can be seen when the whole diagram is in the window. A wire that has
+    /// its own colour is marked on both sides instead, so that the colour can still be seen.
+    /// </summary>
     void DrawWire(DrawingContext dc, Wire wire, byte strength)
     {
         var accent = Accent(IsDarkTheme && !AlwaysLight);
@@ -162,6 +175,14 @@ public sealed class DiagramView : ZoomView
             }
         }
         geometry.Freeze();
+        if (PaintWires && WireMap.Of(Diagram!).Pieces is [var piece, ..])
+        {
+            double inside = piece.Width * DiagramRenderer.PaintedWidth * 1.1;
+            var outer = new Pen(Brushes.Black, inside + 2 * Math.Max(piece.Width * 0.7, 3 / Zoom)) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            var sides = Geometry.Combine(geometry.GetWidenedPathGeometry(outer), geometry.GetWidenedPathGeometry(new Pen(Brushes.Black, inside)), GeometryCombineMode.Exclude, null);
+            dc.DrawGeometry(Frozen(Color.FromArgb((byte)(strength * 3 / 2), accent.R, accent.G, accent.B)), null, sides);
+            return;
+        }
         dc.DrawGeometry(null, pen, geometry);
     }
 

@@ -37,7 +37,7 @@ and from then on shows it without any of these, fast and searchable.
 ## Features
 
 <p align="center">
-  <img src="docs/features.png" alt="ESeries Wiring features: cars by picture, clickable diagrams, search, v12 and v15 in one, wire colours and legend, filter, English and Hungarian, portable">
+  <img src="docs/features.png" alt="ESeries Wiring features: cars by picture, clickable diagrams, search, v12 and v15 in one, wires in colour, filter, English and Hungarian, portable">
 </p>
 
 - **Choose the car from its picture**, the recently used ones first.
@@ -49,7 +49,8 @@ and from then on shows it without any of these, fast and searchable.
   with every diagram it is in.
 - **Follow a wire**: click it, and it is marked from end to end. Beside the diagram you see its colour and size, the components,
   pins and splices it connects, and the other diagrams it is in. Open one of them, and the wire is marked there too.
-- **Wire colours** below their labels (BR/SW…), and in words when you point at them.
+- **Wires in their own colours**, with their stripes, where the diagram tells the colour. It can be turned off with a button, and
+  for every start in Settings. The colour is also shown below the label (BR/SW…), and in words when you point at it.
 - **Filter** by engine, month of production and steering side. It only hides what is certainly for another car.
 - Tabs, back and forward, mouse wheel zoom (with its percentage), find in the diagram.
 - **Printing**: the whole diagram, only the part you have zoomed in on, or enlarged on up to 4 or 9 pages to put together.
@@ -149,7 +150,7 @@ warranty of any kind.
 
 ## Changelog
 
-- **Next version**: following a wire in the diagram and into the other diagrams
+- **0.3.0**: wires in their own colours; following a wire in the diagram and into the other diagrams
 - **0.2.0**: first release. Legend, printing the visible part or on several pages, hiding the list, closing all folders,
   built-in help; names at the edge of a diagram are not cut off any more
 - **0.1.0** (not released): reading in WDS v12 and v15, cars by picture, diagrams with wire colours, component details,

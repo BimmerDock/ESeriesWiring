@@ -11,9 +11,9 @@ namespace ESeriesWiring.Controls;
 static class Printer
 {
     /// <param name="visible">The part that is seen in the window, for <see cref="PrintExtent.Visible"/>.</param>
-    public static void Print(Diagram diagram, PrintExtent extent, Rect visible, string title, bool wireColours)
+    public static void Print(Diagram diagram, PrintExtent extent, Rect visible, string title, bool wireColours, bool paintWires)
     {
-        var (drawing, _, wires) = DiagramRenderer.Render(diagram, dark: false, Colors.Black);
+        var (drawing, _, wires) = DiagramRenderer.Render(diagram, dark: false, Colors.Black, paintWires);
         var whole = DiagramRenderer.AreaOf(diagram);
         PrintDrawing(drawing, extent == PrintExtent.Visible ? visible : whole, Side(extent), title, wireColours ? wires : []);
     }

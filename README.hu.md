@@ -37,7 +37,7 @@ a nálad meglévő WDS-t, és onnantól ezek nélkül, gyorsan és kereshetően 
 ## Funkciók
 
 <p align="center">
-  <img src="docs/features-hu.png" alt="Az ESeries Wiring funkciói: autók képről, kattintható rajzok, keresés, v12 és v15 egyben, vezetékszínek és jelmagyarázat, szűrő, magyar és angol, hordozható">
+  <img src="docs/features-hu.png" alt="Az ESeries Wiring funkciói: autók képről, kattintható rajzok, keresés, v12 és v15 egyben, színes vezetékek, szűrő, magyar és angol, hordozható">
 </p>
 
 - **Autóválasztás képről**, a legutóbb használtak elöl.
@@ -51,7 +51,8 @@ a nálad meglévő WDS-t, és onnantól ezek nélkül, gyorsan és kereshetően 
 - **Vezeték követése**: kattints rá, és végig kiemelve látszik. A rajz mellett ott van a színe és a keresztmetszete, hogy mely
   alkatrészeket, lábakat és forrasztási pontokat köti össze, és mely más rajzokon van még rajta. Ha ezek közül megnyitsz egyet, a
   vezeték ott is ki lesz emelve.
-- **Vezetékszínek** a feliratok alatt (BR/SW…), rámutatva kiírva is.
+- **A vezetékek a saját színükkel látszanak**, a csíkjaikkal együtt, ahol a rajz megadja a színt. Gombbal kikapcsolható, a
+  Beállításokban pedig az is, hogy induláskor így legyen-e. A szín a felirat alatt is ott van (BR/SW…), rámutatva kiírva is.
 - **Szűrő** motorra, gyártási hónapra és kormányoldalra. Csak azt rejti el, ami biztosan másik autóhoz tartozik.
 - Lapok, vissza és előre, nagyítás görgővel (a mértéke látszik), keresés a rajzon belül.
 - **Nyomtatás**: a teljes rajz, csak a felnagyított rész, vagy nagyban, legfeljebb 4 vagy 9 összeilleszthető lapra.
@@ -153,7 +154,7 @@ saját felelősségre történik: a rajzok olyan régiek, mint a WDS, ezért mé
 
 ## Változások
 
-- **Következő verzió**: vezeték követése a rajzon és a többi rajzra
+- **0.3.0**: a vezetékek a saját színükkel látszanak; vezeték követése a rajzon és a többi rajzra
 - **0.2.0**: az első kiadás. Jelmagyarázat, a látható rész vagy több lapos nyomtatás, a lista elrejtése, minden mappa
   bezárása, beépített súgó; a rajz szélén lévő feliratok már nem vágódnak le
 - **0.1.0** (nem jelent meg): a WDS v12 és v15 beolvasása, autóválasztás képről, rajzok vezetékszínekkel, alkatrészadatok,

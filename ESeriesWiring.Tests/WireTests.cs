@@ -113,6 +113,33 @@ public sealed class WireTests
         Assert.Same(expected < 0 ? null : map.Wires[expected], map.WireAt(x, y, reach));
     }
 
+    static string[] Painted(WireMap map) => map.Pieces.Select(p => $"{p.From.X:0},{p.From.Y:0} {p.To.X:0},{p.To.Y:0} {(p.Colours == null ? "-" : string.Join("/", p.Colours.Select(c => c.Code)))}").ToArray();
+
+    [Fact]
+    public void A_wire_has_its_colour_as_far_as_the_next_pin_or_splice() =>
+        Assert.Equal(["200,200 200,400 RT/GN", "1000,200 1000,500 BR"], Painted(Map(FuseToRelay)));
+
+    [Fact]
+    public void A_wire_has_its_colour_around_corners_too()
+    {
+        var map = Map(new Pencil().Component("A1", 100, 100).Pin(200, 190, "1", "X1").Wire(200, 200, 600).Text("BL/SW", 220, 400).Line(200, 600, 900, 600, 14)
+            .Wire(900, 600, 900).Pin(900, 910, "2", "X2").Component("A2", 800, 922));
+        Assert.Equal(["200,200 200,600 BL/SW", "200,600 900,600 BL/SW", "900,600 900,900 BL/SW"], Painted(map));
+        Assert.Equal([(false, true), (true, true), (true, false)], map.Pieces.Select(p => (p.CornerFrom, p.CornerTo)));
+    }
+
+    [Fact]
+    public void One_line_through_a_splice_gets_the_colours_of_both_sides()
+    {
+        var map = Map(new Pencil().Component("A1", 100, 100).Pin(200, 190, "1", "X1").Wire(200, 200, 900).Text("RT", 220, 400).Splice(200, 550, "X9", more: false)
+            .Text("GE", 220, 750).Pin(200, 910, "2", "X2").Component("A2", 100, 922));
+        Assert.Equal(["200,200 200,550 RT", "200,550 200,900 GE"], Painted(map));
+    }
+
+    [Fact]
+    public void Without_a_colour_the_diagram_stays_as_it_is() =>
+        Assert.Empty(Map(new Pencil().Component("A1", 100, 100).Pin(200, 190, "1", "X1").Wire(200, 200, 500).Pin(200, 510, "2", "X2").Component("A2", 100, 522)).Pieces);
+
     [Fact]
     public void A_wire_is_found_again_at_the_same_pin_only()
     {

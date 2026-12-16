@@ -462,6 +462,9 @@
                                         <ToggleButton x:Name="WireToggle" Width="34" Height="32" Padding="0" Margin="2,0" ToolTip="{l:T Tool.WireColours}">
                                             <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="&#xE790;"/>
                                         </ToggleButton>
+                                        <ToggleButton x:Name="PaintToggle" Width="34" Height="32" Padding="0" Margin="2,0" ToolTip="{l:T Tool.PaintWires}">
+                                            <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="&#xE771;"/>
+                                        </ToggleButton>
                                         <ToggleButton Width="34" Height="32" Padding="0" Margin="2,0" ToolTip="{l:T Tool.Legend}" IsChecked="{Binding ShowLegend}">
                                             <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="&#xE82D;"/>
                                         </ToggleButton>
@@ -493,7 +496,7 @@
 
                             <Grid>
                                 <c:DiagramView x:Name="DiagramBox" Diagram="{Binding SelectedTab.Diagram}" SelectedCode="{Binding SelectedCode}" SelectedWire="{Binding Wire.Wire}"
-                                               FindText="{Binding Text, ElementName=FindBox}" ShowWireColours="{Binding IsChecked, ElementName=WireToggle}"
+                                               FindText="{Binding Text, ElementName=FindBox}" ShowWireColours="{Binding IsChecked, ElementName=WireToggle}" PaintWires="{Binding IsChecked, ElementName=PaintToggle}"
                                                CodeClicked="OnCodeClicked" WireClicked="OnWireClicked"
                                                Visibility="{Binding SelectedTab.IsDiagram, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"/>
                                 <c:PictureView x:Name="PictureBox" Picture="{Binding SelectedTab.Picture}"
