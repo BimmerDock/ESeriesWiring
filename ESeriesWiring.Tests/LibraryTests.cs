@@ -167,10 +167,10 @@ public sealed class LibraryTests : IDisposable
     [Fact]
     public void An_edition_can_be_added_later()
     {
-        LibraryBuilder.Build(wds.LibraryFile, [wds.Sources[1]], keep: false, null, CancellationToken.None);
+        LibraryBuilder.Build(wds.LibraryFile, [wds.Sources[1]], null, keep: false, null, CancellationToken.None);
         Assert.Equal([12], WiringLibrary.Open(wds.LibraryFile).Editions.Select(e => e.Id));
         WiringLibrary.ReleaseFiles();
-        LibraryBuilder.Build(wds.LibraryFile, [wds.Sources[0]], keep: true, null, CancellationToken.None);
+        LibraryBuilder.Build(wds.LibraryFile, [wds.Sources[0]], null, keep: true, null, CancellationToken.None);
         var library = WiringLibrary.Open(wds.LibraryFile);
         Assert.Equal([15, 12], library.Editions.Select(e => e.Id));
         Assert.Equal(2, library.GetVersions("SP1").Count);
@@ -183,7 +183,7 @@ public sealed class LibraryTests : IDisposable
         WiringLibrary.ReleaseFiles();
         byte[] before = File.ReadAllBytes(wds.LibraryFile);
         Assert.ThrowsAny<OperationCanceledException>(() =>
-            LibraryBuilder.Build(wds.LibraryFile, wds.Sources, keep: false, null, new CancellationToken(canceled: true)));
+            LibraryBuilder.Build(wds.LibraryFile, wds.Sources, null, keep: false, null, new CancellationToken(canceled: true)));
         Assert.Equal(before, File.ReadAllBytes(wds.LibraryFile));
         Assert.Single(Directory.GetFiles(Path.GetDirectoryName(wds.LibraryFile)!));
     }

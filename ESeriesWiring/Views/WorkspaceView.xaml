@@ -100,9 +100,9 @@
             <DockPanel ToolTip="{Binding ToolTip}">
                 <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="{Binding Glyph}" Margin="0,0,8,0"
                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                <Border DockPanel.Dock="Right" Style="{StaticResource TagStyle}" Visibility="{Binding OldTag, Converter={StaticResource NullToVisibility}}"
-                        ToolTip="{l:T Tree.OldTag}">
-                    <TextBlock Text="{Binding OldTag}"/>
+                <Border DockPanel.Dock="Right" Style="{StaticResource TagStyle}" Visibility="{Binding Tag, Converter={StaticResource NullToVisibility}}"
+                        ToolTip="{Binding TagTip}">
+                    <TextBlock Text="{Binding Tag}"/>
                 </Border>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
@@ -217,6 +217,18 @@
                             <Border.Background>
                                 <ImageBrush ImageSource="{Binding CarPicture}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
                             </Border.Background>
+                            <TextBlock Text="&#xE804;" FontSize="28" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorDisabledBrush}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource GlyphStyle}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding CarPicture}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </Border>
                         <StackPanel Grid.Column="1" Margin="12,0,6,0" VerticalAlignment="Center">
                             <TextBlock Text="{Binding CarChassis}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -295,13 +307,19 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
-                            <TextBlock Text="{l:T Filter.Engine}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                            <ComboBox Grid.Column="1" ItemsSource="{Binding Engines}" SelectedItem="{Binding SelectedEngine}" DisplayMemberPath="Text"
-                                      HorizontalAlignment="Stretch" ToolTip="{l:T Filter.Engine.Tip}"/>
-                            <TextBlock Grid.Row="1" Text="{l:T Filter.Built}" VerticalAlignment="Center" Margin="0,8,12,0"/>
-                            <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,8,0,0">
-                                <TextBox Text="{Binding BuildMonthText, UpdateSourceTrigger=PropertyChanged}" MaxLength="10"/>
+                            <TextBlock Text="{l:T Filter.Chassis}" VerticalAlignment="Center" Margin="0,0,12,8"
+                                       Visibility="{Binding HasChassisChoices, Converter={StaticResource BoolToVisibility}}"/>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding ChassisChoices}" SelectedItem="{Binding SelectedChassis}" DisplayMemberPath="Text"
+                                      HorizontalAlignment="Stretch" Margin="0,0,0,8" ToolTip="{l:T Filter.Chassis.Tip}" AutomationProperties.Name="{l:T Filter.Chassis}"
+                                      Visibility="{Binding HasChassisChoices, Converter={StaticResource BoolToVisibility}}"/>
+                            <TextBlock Grid.Row="1" Text="{l:T Filter.Engine}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Engines}" SelectedItem="{Binding SelectedEngine}" DisplayMemberPath="Text"
+                                      HorizontalAlignment="Stretch" ToolTip="{l:T Filter.Engine.Tip}" AutomationProperties.Name="{l:T Filter.Engine}"/>
+                            <TextBlock Grid.Row="2" Text="{l:T Filter.Built}" VerticalAlignment="Center" Margin="0,8,12,0"/>
+                            <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,8,0,0">
+                                <TextBox Text="{Binding BuildMonthText, UpdateSourceTrigger=PropertyChanged}" MaxLength="10" AutomationProperties.Name="{l:T Filter.Built}"/>
                                 <TextBlock FontSize="12" Margin="0,3,0,0" TextWrapping="Wrap" Text="{l:T Filter.Built.Hint}">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
@@ -315,15 +333,15 @@
                                     </TextBlock.Style>
                                 </TextBlock>
                             </StackPanel>
-                            <TextBlock Grid.Row="2" Text="{l:T Filter.Steering}" VerticalAlignment="Center" Margin="0,8,12,0"/>
-                            <Border Grid.Row="2" Grid.Column="1" Style="{StaticResource SegmentsStyle}" Margin="0,8,0,0">
+                            <TextBlock Grid.Row="3" Text="{l:T Filter.Steering}" VerticalAlignment="Center" Margin="0,8,12,0"/>
+                            <Border Grid.Row="3" Grid.Column="1" Style="{StaticResource SegmentsStyle}" Margin="0,8,0,0">
                                 <UniformGrid Rows="1">
-                                    <RadioButton Style="{StaticResource SegmentButtonStyle}" GroupName="Steering" Content="{l:T Filter.Any}" IsChecked="{Binding SteeringAny}"/>
-                                    <RadioButton Style="{StaticResource SegmentButtonStyle}" GroupName="Steering" Content="{l:T Filter.Left.Short}" IsChecked="{Binding SteeringLeft}"/>
-                                    <RadioButton Style="{StaticResource SegmentButtonStyle}" GroupName="Steering" Content="{l:T Filter.Right.Short}" IsChecked="{Binding SteeringRight}"/>
+                                    <RadioButton Style="{StaticResource SegmentButtonStyle}" GroupName="Steering" Padding="4" Content="{l:T Filter.Any}" IsChecked="{Binding SteeringAny}"/>
+                                    <RadioButton Style="{StaticResource SegmentButtonStyle}" GroupName="Steering" Padding="4" Content="{l:T Filter.Left.Short}" IsChecked="{Binding SteeringLeft}"/>
+                                    <RadioButton Style="{StaticResource SegmentButtonStyle}" GroupName="Steering" Padding="4" Content="{l:T Filter.Right.Short}" IsChecked="{Binding SteeringRight}"/>
                                 </UniformGrid>
                             </Border>
-                            <Button Grid.Row="3" Grid.ColumnSpan="2" HorizontalAlignment="Right" Margin="0,10,0,0" Content="{l:T Filter.Clear}"
+                            <Button Grid.Row="4" Grid.ColumnSpan="2" HorizontalAlignment="Right" Margin="0,10,0,0" Content="{l:T Filter.Clear}"
                                     Command="{Binding ClearFilterCommand}" IsEnabled="{Binding HasFilter}"/>
                         </Grid>
                     </Border>
@@ -442,7 +460,7 @@
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}"/>
                                                     <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding HasVersions}" Value="True">
+                                                        <DataTrigger Binding="{Binding IsChanged}" Value="True">
                                                             <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding IsOldOnly}" Value="True">
@@ -725,6 +743,22 @@
                     </StackPanel>
                     <c:PictureView x:Name="EnlargedBox" Grid.Row="1" Grid.ColumnSpan="2" Picture="{Binding Picture}" IsVisibleChanged="OnEnlargedVisibleChanged"/>
                 </Grid>
+            </Border>
+        </Grid>
+
+        <!-- A film of a page -->
+        <Grid Background="#A0000000" MouseDown="OnFilmShadeMouseDown" Visibility="{Binding HasFilm, Converter={StaticResource BoolToVisibility}}">
+            <Border Margin="36" Padding="16,10,16,14" CornerRadius="10" BorderThickness="1" MaxWidth="1100" MaxHeight="760"
+                    Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource ToolButtonStyle}" ToolTip="{l:T Component.CloseEnlarged}" Command="{Binding CloseFilmCommand}">
+                            <TextBlock Style="{StaticResource GlyphStyle}" FontSize="12" Text="&#xE711;"/>
+                        </Button>
+                        <TextBlock Text="{Binding Film.Title}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <c:VideoView x:Name="FilmBox" File="{Binding Film.File}" IsVisibleChanged="OnFilmVisibleChanged"/>
+                </DockPanel>
             </Border>
         </Grid>
     </Grid>

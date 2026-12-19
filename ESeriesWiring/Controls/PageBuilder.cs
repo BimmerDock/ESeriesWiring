@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using ESeriesWiring.Core.Documents;
+using ESeriesWiring.Localization;
 
 namespace ESeriesWiring.Controls;
 
@@ -11,7 +12,7 @@ namespace ESeriesWiring.Controls;
 /// Builds the WPF document of a text page (pin assignment, description, test). The component codes in it become links:
 /// the original pages have none.
 /// </summary>
-public sealed partial class PageBuilder(Func<string, ImageSource?> image, Func<string, bool> isComponent, Action<string, bool> open, Action<ImageSource>? enlarge = null)
+public sealed partial class PageBuilder(Func<string, ImageSource?> image, Func<string, bool> isComponent, Action<string, bool> open, Action<ImageSource>? enlarge = null, Action<string>? play = null)
 {
     public FlowDocument Build(WdsDocument page)
     {
@@ -37,6 +38,7 @@ public sealed partial class PageBuilder(Func<string, ImageSource?> image, Func<s
         DocList l => List(l),
         DocTable t => Table(t),
         DocImage i => Picture(i),
+        DocVideo v => Film(v),
         _ => (Block)new Paragraph(),
     });
 
@@ -150,10 +152,24 @@ public sealed partial class PageBuilder(Func<string, ImageSource?> image, Func<s
         return table;
     }
 
+    /// <summary>The signs beside notes and warnings, which ISTA refers to but does not have.</summary>
+    static string? Symbol(string name) =>
+        name.Contains("ACHT") || name.Contains("WARN") ? "\uE7BA"
+        : name.Contains("HINW") || name.Contains("INFO") ? "\uE946"
+        : name.Contains("BUCH") ? "\uE736"
+        : null;
+
     Block Picture(DocImage source)
     {
         if (image(source.Name) is not { } picture)
         {
+            if (Symbol(source.Name) is { } symbol)
+            {
+                var sign = new Paragraph(new Run(symbol)) { FontSize = 20, Margin = new Thickness(0, 0, 0, 8) };
+                sign.SetResourceReference(TextElement.FontFamilyProperty, "IconFont");
+                sign.SetResourceReference(TextElement.ForegroundProperty, "AccentTextFillColorPrimaryBrush");
+                return sign;
+            }
             var missing = new Paragraph(new Run($"[{source.Name}]")) { Margin = new Thickness(0, 0, 0, 8) };
             missing.SetResourceReference(TextElement.ForegroundProperty, "TextFillColorTertiaryBrush");
             return missing;
@@ -180,6 +196,20 @@ public sealed partial class PageBuilder(Func<string, ImageSource?> image, Func<s
             };
         }
         return new BlockUIContainer(frame) { Margin = new Thickness(0, 4, 0, 12) };
+    }
+
+    /// <summary>A button: the film itself plays over the page.</summary>
+    Block Film(DocVideo source)
+    {
+        var glyph = new TextBlock { Text = "\uE768", FontSize = 18, VerticalAlignment = VerticalAlignment.Center };
+        glyph.SetResourceReference(FrameworkElement.StyleProperty, "GlyphStyle");
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 2, 4, 2) };
+        content.Children.Add(glyph);
+        content.Children.Add(new TextBlock { Text = Loc.T("Video.Play"), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        var button = new Button { Content = content, HorizontalAlignment = HorizontalAlignment.Left, IsEnabled = play != null };
+        System.Windows.Automation.AutomationProperties.SetName(button, Loc.T("Video.Play"));
+        button.Click += (_, _) => play?.Invoke(source.Name);
+        return new BlockUIContainer(button) { Margin = new Thickness(0, 4, 0, 12) };
     }
 
     IEnumerable<Inline> Linked(string text)

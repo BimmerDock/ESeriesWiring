@@ -13,6 +13,8 @@ public sealed class WdsDocument
     /// <summary>Every picture of the page, in order.</summary>
     public IEnumerable<string> Images => AllBlocks(Blocks).OfType<DocImage>().Select(i => i.Name);
 
+    public IEnumerable<string> Videos => AllBlocks(Blocks).OfType<DocVideo>().Select(v => v.Name);
+
     /// <summary>The page is nothing but a title and one picture: most component locations are.</summary>
     public bool IsPicture => Blocks.Count(b => b is DocImage) == 1 && Blocks.All(b => b is DocImage or DocHeading);
 
@@ -35,6 +37,12 @@ public sealed record DocList(bool Ordered, IReadOnlyList<IReadOnlyList<DocBlock>
 public sealed record DocTable(IReadOnlyList<double> ColumnWidths, IReadOnlyList<DocRow> Rows) : DocBlock;
 
 public sealed record DocImage(string Name) : DocBlock;
+
+/// <summary>A film; only ISTA has them.</summary>
+public sealed record DocVideo(string Name) : DocBlock
+{
+    public static bool IsVideo(string name) => name.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".wmv", StringComparison.OrdinalIgnoreCase);
+}
 
 public sealed record DocRow(IReadOnlyList<DocCell> Cells);
 

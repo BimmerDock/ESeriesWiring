@@ -1,5 +1,6 @@
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using ESeriesWiring.Core.Ista;
 using ESeriesWiring.Core.Library;
 using ESeriesWiring.Core.Wds;
 using ESeriesWiring.Localization;
@@ -66,7 +67,7 @@ static class Labels
     /// <summary>"2006-03" → "03/2006"</summary>
     public static string Month(string iso) => $"{iso[5..]}/{iso[..4]}";
 
-    public static string Edition(int edition) => $"v{edition}";
+    public static string Edition(int edition) => edition == IstaSource.Edition ? "ISTA" : $"v{edition}";
 
     /// <summary>What an entry of the tree is called: entries that only repeat the code of their folder get their type as name.</summary>
     public static (string Name, string Detail) Entry(WdsNode node, WdsNode? parent)

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
@@ -6,7 +7,7 @@ using System.Xml.Linq;
 namespace ESeriesWiring.Core.Diagrams;
 
 /// <summary>
-/// Reads the SVG files of WDS. There are two kinds: the old ones (paths and texts only) and the "Antares" ones of v15
+/// Reads the SVG files of WDS and ISTA. There are two kinds: the old ones (paths and texts only) and the "Antares" ones of v15
 /// (also lines, rectangles, circles and symbols). Both use a small part of SVG, which is all that is supported here.
 /// </summary>
 public static partial class SvgDiagramReader
@@ -30,8 +31,12 @@ public static partial class SvgDiagramReader
         return diagram;
     }
 
-    /// <summary>The component codes the diagram links to, without reading it completely (for the index of the library).</summary>
-    public static IEnumerable<string> FindCodes(string svg) => LinkTarget().Matches(svg).Select(m => m.Groups[1].Value).Distinct();
+    /// <summary>The components and signals the diagram links to, without reading it completely (for the index of the library).</summary>
+    public static IEnumerable<string> FindCodes(string svg) => LinkTag().Matches(svg).Select(m => CodeOf(WebUtility.HtmlDecode(m.Groups[1].Value))).OfType<string>().Distinct();
+
+    /// <summary>The component or signal a link leads to: "javascript:locateTree('X114');" in WDS, just "X114" in ISTA.</summary>
+    static string? CodeOf(string link) =>
+        LinkTarget().Match(link) is { Success: true } target ? target.Groups[1].Value : link.Length == 0 || link.Contains(':') || link[0] == '#' ? null : link;
 
     sealed class Walker(Diagram diagram, XElement root)
     {
@@ -160,9 +165,11 @@ public static partial class SvgDiagramReader
                     x = e.Attribute("x") == null ? x : N(e, "x");
                     y = e.Attribute("y") == null ? y : N(e, "y");
                 }
-                if (e.Name.LocalName == "a" && e.Attributes().FirstOrDefault(a => a.Name.LocalName == "href")?.Value is { } href
-                    && LinkTarget().Match(href) is { Success: true } target)
-                    code = target.Groups[1].Value;
+                // ISTA lays its own numbers over some symbols, invisibly
+                if (style.TryGetValue("opacity", out string? opacity) && Number(opacity, 1) == 0)
+                    return;
+                if (e.Name.LocalName == "a" && e.Attributes().FirstOrDefault(a => a.Name.LocalName == "href")?.Value is { } href)
+                    code = CodeOf(href) ?? code;
                 foreach (var node in e.Nodes())
                 {
                     if (node is XElement child)
@@ -290,6 +297,9 @@ public static partial class SvgDiagramReader
 
     [GeneratedRegex(@"locateTree\('([^']+)'\)")]
     private static partial Regex LinkTarget();
+
+    [GeneratedRegex(@"<a\b[^>]*?\bxlink:href\s*=\s*""([^""]*)""")]
+    private static partial Regex LinkTag();
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();

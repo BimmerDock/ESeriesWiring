@@ -50,10 +50,25 @@
                             <Border.Background>
                                 <ImageBrush ImageSource="{Binding Picture}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
                             </Border.Background>
-                            <Border Style="{StaticResource AccentTagStyle}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"
-                                    Visibility="{Binding EditionText, Converter={StaticResource NullToVisibility}}">
-                                <TextBlock Text="{Binding EditionText}"/>
-                            </Border>
+                            <Grid>
+                                <!-- A car that no edition has a picture of -->
+                                <TextBlock Text="&#xE804;" FontSize="56" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorDisabledBrush}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource GlyphStyle}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Picture}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <Border Style="{StaticResource AccentTagStyle}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"
+                                        Visibility="{Binding EditionText, Converter={StaticResource NullToVisibility}}">
+                                    <TextBlock Text="{Binding EditionText}"/>
+                                </Border>
+                            </Grid>
                         </Border>
                     </c:ProportionalBox>
                     <StackPanel Margin="14,10,14,12">
@@ -72,6 +87,18 @@
                         <Border.Background>
                             <ImageBrush ImageSource="{Binding Picture}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
                         </Border.Background>
+                        <TextBlock Text="&#xE804;" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorDisabledBrush}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource GlyphStyle}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Picture}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                     </Border>
                     <StackPanel Margin="12,0,16,0" VerticalAlignment="Center">
                         <TextBlock Text="{Binding Chassis}" FontWeight="SemiBold"/>

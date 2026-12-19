@@ -5,6 +5,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- For the file system that SQLite reads the cut up databases of ISTA with -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>ESeriesWiring.Core</RootNamespace>
     <Authors>BimmerDock</Authors>
     <Company>BimmerDock</Company>
@@ -12,7 +14,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+    <!-- SQLite with "SQLite3 Multiple Ciphers": the index of ISTA is encrypted -->
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.16" />
+    <PackageReference Include="SQLite3MC.PCLRaw.bundle" Version="2.8.0" />
   </ItemGroup>
 
   <ItemGroup>

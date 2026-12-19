@@ -6,11 +6,11 @@ namespace ESeriesWiring.Core.Documents;
 /// <summary>An element or (with <see cref="Tag"/> null) a piece of text.</summary>
 sealed partial class HtmlNode
 {
-    public string? Tag { get; private init; }
+    public string? Tag { get; init; }
 
-    public string Text { get; private init; } = "";
+    public string Text { get; init; } = "";
 
-    public Dictionary<string, string> Attributes { get; private init; } = [];
+    public Dictionary<string, string> Attributes { get; init; } = [];
 
     public List<HtmlNode> Children { get; } = [];
 

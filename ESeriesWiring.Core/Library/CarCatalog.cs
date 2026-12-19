@@ -30,7 +30,8 @@ public sealed class CarCatalog
         Edition = edition;
         Root = library.GetTree(model.TreeCode, edition) ?? throw new InvalidDataException($"No tree for {model.Code}");
         Index(Root);
-        Engines = all.Where(n => n.IsDocument).SelectMany(n => LeafCondition.EnginesIn(n.Name)).Distinct().Order().ToList();
+        Engines = library.EnginesOf(model.Chassis) is { Count: > 0 } known ? known
+            : all.Where(n => n.IsDocument).SelectMany(n => LeafCondition.EnginesIn(n.Name)).Distinct().Order().ToList();
     }
 
     public LibraryModel Model { get; }
@@ -39,8 +40,14 @@ public sealed class CarCatalog
 
     public WdsNode Root { get; }
 
-    /// <summary>The engine families that the documents of this tree distinguish.</summary>
+    /// <summary>The engine families of this car, or those that the documents of the tree distinguish.</summary>
     public IReadOnlyList<string> Engines { get; }
+
+    /// <summary>Whether a document or folder is meant for the car.</summary>
+    public bool Applies(WdsNode node, VehicleFilter filter) => node.Fit == 0 ? library.Applies(Model.TreeCode, node.Name, 0, filter)
+        : applies.GetOrAdd((node.Fit, node.Name, filter), key => library.Applies(Model.TreeCode, key.Name, key.Fit, key.Filter));
+
+    readonly System.Collections.Concurrent.ConcurrentDictionary<(int Fit, string Name, VehicleFilter Filter), bool> applies = [];
 
     void Index(WdsNode folder)
     {
@@ -90,12 +97,12 @@ public sealed class CarCatalog
 
     /// <summary>The documents of a component: its own ones and those of all its variants, each once.</summary>
     public IReadOnlyList<WdsNode> DocumentsOf(string code, VehicleFilter filter) =>
-        FindComponent(code).SelectMany(f => f.Descendants()).Where(n => n.IsDocument && LeafCondition.Applies(n.Name, filter))
+        FindComponent(code).SelectMany(f => f.Descendants()).Where(n => n.IsDocument && Applies(n, filter))
             .DistinctBy(n => n.DocKey).ToList();
 
     /// <summary>The wiring diagrams of this car that show a component.</summary>
     public IReadOnlyList<WdsNode> DiagramsWith(string code, VehicleFilter filter) =>
-        library.DiagramsWith(code).Select(FindDocument).OfType<WdsNode>().Where(n => LeafCondition.Applies(n.Name, filter))
+        library.DiagramsWith(code).Select(FindDocument).OfType<WdsNode>().Where(n => Applies(n, filter))
             .OrderBy(n => n.Name, StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>
@@ -111,12 +118,12 @@ public sealed class CarCatalog
         hits.AddRange(all.Where(n => !n.IsDocument && n.Code != null && Matches(n.Name, words) || n.Code != null && Matches(n.Code, words))
             .DistinctBy(n => (n.Code, n.Name)).OrderBy(n => Rank(n, words[0])).ThenBy(n => n.Name.Length).Select(n => new CarHit(n, HitKind.Component)));
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        hits.AddRange(all.Where(n => n.IsDocument && Matches(n.Name, words) && LeafCondition.Applies(n.Name, filter) && seen.Add(n.DocKey!))
+        hits.AddRange(all.Where(n => n.IsDocument && Matches(n.Name, words) && Applies(n, filter) && seen.Add(n.DocKey!))
             .OrderBy(n => Rank(n, words[0])).ThenBy(n => n.Kind != DocKind.Diagram).Select(n => new CarHit(n, HitKind.Name)));
         if (hits.Count < limit)
         {
             hits.AddRange(library.SearchText(query).Select(FindDocument).OfType<WdsNode>()
-                .Where(n => LeafCondition.Applies(n.Name, filter) && seen.Add(n.DocKey!)).Select(n => new CarHit(n, HitKind.Text)));
+                .Where(n => Applies(n, filter) && seen.Add(n.DocKey!)).Select(n => new CarHit(n, HitKind.Text)));
         }
         return hits.Count > limit ? hits.GetRange(0, limit) : hits;
     }

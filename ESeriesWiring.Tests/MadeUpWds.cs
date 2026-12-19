@@ -14,6 +14,8 @@ public sealed class MadeUpWds : IDisposable
     static readonly byte[] Png = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
 
+    readonly string car;
+
     public string Folder { get; } = Path.Combine(Path.GetTempPath(), "ESeriesWiring.Tests." + Guid.NewGuid().ToString("N"));
 
     public string LibraryFile => Path.Combine(Folder, "out", "test.wdslib");
@@ -23,8 +25,14 @@ public sealed class MadeUpWds : IDisposable
     }
 
     /// <param name="more">Diagrams that only the newer edition has.</param>
-    public MadeUpWds(params (string Key, string Name, string Svg)[] more)
+    public MadeUpWds(params (string Key, string Name, string Svg)[] more) : this("e99", more)
     {
+    }
+
+    /// <param name="car">The folder of the only car: e99.</param>
+    public MadeUpWds(string car, params (string Key, string Name, string Svg)[] more)
+    {
+        this.car = car;
         Write("12", "09/2007", leaves: """
             <leaf name="Fuel pump (M54 engine up to 2002_09)" link="../svg/sp/SP1.htm" image="11"/>
             <leaf name="Fuel pump (M47 engine)" link="../svg/sp/SP2.htm" image="11"/>
@@ -41,7 +49,7 @@ public sealed class MadeUpWds : IDisposable
 
     public WiringLibrary Build()
     {
-        LibraryBuilder.Build(LibraryFile, Sources, keep: false, null, CancellationToken.None);
+        LibraryBuilder.Build(LibraryFile, Sources, null, keep: false, null, CancellationToken.None);
         return WiringLibrary.Open(LibraryFile);
     }
 
@@ -62,17 +70,17 @@ public sealed class MadeUpWds : IDisposable
     void Write(string version, string date, string leaves, (string Name, string Svg)[] diagrams, string pin)
     {
         string release = Path.Combine(Folder, "WDS" + version, "release"), us = Path.Combine(release, "us");
-        foreach (string folder in new[] { Path.Combine(us, "e99", "tree"), Path.Combine(us, "svg", "sp"), Path.Combine(us, "zinfo"), Path.Combine(us, "pics"), Path.Combine(release, "zi_images") })
+        foreach (string folder in new[] { Path.Combine(us, car, "tree"), Path.Combine(us, "svg", "sp"), Path.Combine(us, "zinfo"), Path.Combine(us, "pics"), Path.Combine(release, "zi_images") })
             Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(release, "version.js"), $"var appver = \"{version}.0\";\nvar cdver = \"CD1\";\nvar datever = \"{date}\";\n");
-        File.WriteAllText(Path.Combine(us, "us_main.htm"), """<a class="select" href="e99/index.htm" target="_top">3&nbsp;E99 09/98 - 03/05<br><img border="0" src="pics/e99.png"></a>""");
-        File.WriteAllText(Path.Combine(us, "e99", "index.htm"), "<frame name='navi' src='navi.htm'>");
-        File.WriteAllBytes(Path.Combine(us, "pics", "e99.png"), Png);
+        File.WriteAllText(Path.Combine(us, "us_main.htm"), $"""<a class="select" href="{car}/index.htm" target="_top">3&nbsp;{car.ToUpperInvariant()} 09/98 - 03/05<br><img border="0" src="pics/{car}.png"></a>""");
+        File.WriteAllText(Path.Combine(us, car, "index.htm"), "<frame name='navi' src='navi.htm'>");
+        File.WriteAllBytes(Path.Combine(us, "pics", car + ".png"), Png);
         File.WriteAllBytes(Path.Combine(release, "zi_images", "pic1.png"), Png);
         Directory.CreateDirectory(Path.Combine(us, "images", "symbols"));
         foreach (string symbol in new[] { "symbol01", "symbol09", "wc_blue" })
             File.WriteAllBytes(Path.Combine(us, "images", "symbols", symbol + ".gif"), [.. Png, (byte)symbol[^1]]);
-        File.WriteAllText(Path.Combine(us, "e99", "symbols.htm"), """
+        File.WriteAllText(Path.Combine(us, car, "symbols.htm"), """
             <html><body><h2>Symbols</h2><hr><table>
             <tr><td><img src="../images/symbols/symbol09.gif" width="1"></td><td><b>(1)</b>&nbsp;One<br><br><b>(2)</b>&nbsp;Two</td></tr>
             <tr><td><img src="../images/symbols/symbol01.gif" width="1"></td><td>&nbsp;<br>A
@@ -91,7 +99,7 @@ public sealed class MadeUpWds : IDisposable
             <table><tr><th>Pin</th><th>Description</th></tr><tr><td>1</td><td>{pin}</td></tr></table>
             <img src="../../zi_images/pic1.png"></body></html>
             """);
-        using var zip = ZipFile.Open(Path.Combine(us, "e99", "tree", "files.zip"), ZipArchiveMode.Create);
+        using var zip = ZipFile.Open(Path.Combine(us, car, "tree", "files.zip"), ZipArchiveMode.Create);
         using var writer = new StreamWriter(zip.CreateEntry("tree.xml").Open());
         writer.Write($"""
             <root name="E99">

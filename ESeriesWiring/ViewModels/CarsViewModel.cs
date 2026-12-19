@@ -177,7 +177,7 @@ public sealed class CarsViewModel : PageViewModel
                 var (name, detail) = Labels.Entry(node, null);
                 // Several models share a tree: only those the conditions in the name allow
                 var cars = group.DistinctBy(e => e.TreeCode).SelectMany(e => models[e.TreeCode].Select(m => new CarsHitTarget(m, e)))
-                    .Where(c => LeafCondition.Applies(entry.Name, new VehicleFilter { Chassis = c.Model.Chassis })).ToList();
+                    .Where(c => library.Applies(c.Model.TreeCode, entry.Name, c.Entry.Fit, new VehicleFilter { Chassis = c.Model.Chassis })).ToList();
                 return new CarsHit(name, detail, Labels.Glyph(node), entry.DocKey == null ? Loc.T("Kind.Component") : Labels.Kind(entry.Kind), cars);
             }).Where(h => h.Cars.Count > 0).ToList();
     }

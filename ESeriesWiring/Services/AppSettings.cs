@@ -26,6 +26,9 @@ public sealed class WindowPlacementData
 /// <summary>What the user told about a car, remembered per model.</summary>
 public sealed class CarFilterData
 {
+    /// <summary>One of several bodies of the model (E91), or null for all.</summary>
+    public string? Chassis { get; set; }
+
     public string? Engine { get; set; }
 
     /// <summary>yyyy-MM</summary>

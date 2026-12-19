@@ -16,6 +16,9 @@ public sealed class WdsNode
     /// <summary>The edition the node comes from when trees of several editions are merged (0: not known).</summary>
     public int Edition { get; set; }
 
+    /// <summary>The cars it is meant for, as a number of the fits in the library (0: not known, or all of them).</summary>
+    public int Fit { get; set; }
+
     public List<WdsNode> Children { get; } = [];
 
     public bool IsDocument => DocKey != null;

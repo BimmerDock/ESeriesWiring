@@ -31,8 +31,8 @@ static partial class Strings
     [
         ("Help.Start", "GETTING STARTED", "KEZDÉS"),
         ("Help.ReadIn", "Read in your WDS once", "Olvasd be egyszer a WDS-edet"),
-        ("Help.ReadIn.Text", "Settings → Read in a WDS. The app finds v12 and v15 on your drives by itself. After that the WDS folders are not needed any more.",
-            "Beállítások → WDS beolvasása. Az app magától megkeresi a v12-t és a v15-öt a meghajtóidon. Utána a WDS-mappák már nem kellenek."),
+        ("Help.ReadIn.Text", "Settings → Read in a WDS. The app finds v12 and v15 on your drives by itself. If you have a BMW ISTA, its newer E-series diagrams can be added below that. After that neither folder is needed any more.",
+            "Beállítások → WDS beolvasása. Az app magától megkeresi a v12-t és a v15-öt a meghajtóidon. Ha van BMW ISTA-d, alatta annak az újabb E-szériás rajzait is hozzáadhatod. Utána egyik mappa sem kell már."),
         ("Help.Car", "Choose the car", "Válaszd ki az autót"),
         ("Help.Car.Text", "Click its picture on the Cars page. The ones you used last come first.", "Kattints a képére az Autók oldalon. Elöl vannak, amiket legutóbb használtál."),
         ("Help.Filter", "Tell the app about the car", "Add meg az autó adatait"),

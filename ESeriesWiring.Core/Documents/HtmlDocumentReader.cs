@@ -10,7 +10,12 @@ public static partial class HtmlDocumentReader
     public static WdsDocument Read(string html)
     {
         var root = HtmlNode.Parse(html, out bool truncated);
-        var blocks = new BlockReader(false).Read(root.Find("body") ?? root);
+        return Read(root.Find("body") ?? root, truncated);
+    }
+
+    internal static WdsDocument Read(HtmlNode body, bool truncated)
+    {
+        var blocks = new BlockReader(false).Read(body);
         // Filler paragraphs (a lone dot, used to make room below pictures) and empty headings say nothing
         blocks.RemoveAll(b => b is DocHeading { Text: "" } || b is DocParagraph p && p.Inlines.All(i => i.Text.Trim() is "" or "."));
         return new WdsDocument
@@ -120,7 +125,10 @@ public static partial class HtmlDocumentReader
                 case "img":
                     Flush();
                     if (node.Attribute("src") is { Length: > 0 } source)
-                        blocks.Add(new DocImage(source[(source.LastIndexOf('/') + 1)..]));
+                    {
+                        string name = source[(source.LastIndexOf('/') + 1)..];
+                        blocks.Add(DocVideo.IsVideo(name) ? new DocVideo(name) : new DocImage(name));
+                    }
                     break;
                 case "ul" or "ol":
                     Flush();

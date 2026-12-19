@@ -6,14 +6,21 @@ using Microsoft.Data.Sqlite;
 
 namespace ESeriesWiring.Core.Library;
 
-/// <summary>The file format of a library: one SQLite file that holds everything read from the WDS editions.</summary>
+/// <summary>The file format of a library: one SQLite file that holds everything read from the WDS editions and ISTA.</summary>
 static class LibraryFormat
 {
     /// <summary>
     /// Raised when the tables change. An update of the app must not cost the user the library: add a step that converts
     /// the older one, since the WDS folders may be gone by then.
+    /// 2: ISTA (the cars a document is for, films, the joint tree).
     /// </summary>
-    public const int Version = 1;
+    public const int Version = 2;
+
+    /// <summary>The oldest version that can still be read as it is. An import converts it, see <see cref="Added"/>.</summary>
+    public const int OldestVersion = 1;
+
+    /// <summary>The joint tree of all editions is stored as a tree of this edition, when there is an ISTA: joining takes a while then.</summary>
+    public const int Joint = 0;
 
     /// <summary>"ESWL" as number: tells our files from other SQLite files.</summary>
     public const int ApplicationId = 0x4553574C;
@@ -40,6 +47,15 @@ static class LibraryFormat
         CREATE VIRTUAL TABLE entry_text USING fts5 (name, content='', prefix='2 3', tokenize='unicode61');
         """;
 
+    /// <summary>What version 2 has and version 1 had not.</summary>
+    public const string Added = """
+        -- The cars a document is for (see CarFit), according to ISTA
+        CREATE TABLE fit (id INTEGER PRIMARY KEY, data TEXT NOT NULL);
+        CREATE TABLE document_fit (doc TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, fit INTEGER NOT NULL) WITHOUT ROWID;
+        CREATE TABLE video (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, data BLOB NOT NULL);
+        ALTER TABLE entry ADD COLUMN fit INTEGER NOT NULL DEFAULT 0;
+        """;
+
     public static SqliteConnection Open(string path, SqliteOpenMode mode, bool pooled = true)
     {
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = mode, Pooling = pooled }.ToString());
@@ -62,7 +78,7 @@ static class LibraryFormat
         return reader.ReadToEnd();
     }
 
-    /// <summary>One line per node: depth, kind, code, document, name. Much faster to read than XML or JSON.</summary>
+    /// <summary>One line per node: depth, kind, code, document, name, edition and (since version 2) fit. Much faster to read than XML or JSON.</summary>
     public static string WriteTree(WdsNode root)
     {
         var text = new StringBuilder();
@@ -71,21 +87,22 @@ static class LibraryFormat
 
         void Write(WdsNode node, int depth)
         {
-            text.Append(CultureInfo.InvariantCulture, $"{depth}\t{(int)node.Kind}\t{node.Code}\t{node.DocKey}\t{node.Name}\n");
+            text.Append(CultureInfo.InvariantCulture, $"{depth}\t{(int)node.Kind}\t{node.Code}\t{node.DocKey}\t{node.Name}\t{node.Edition}\t{node.Fit}\n");
             foreach (var child in node.Children)
                 Write(child, depth + 1);
         }
     }
 
+    /// <param name="edition">The edition the tree is of; in the joint one each node has its own.</param>
     public static WdsNode ReadTree(string text, int edition)
     {
         var path = new List<WdsNode>();
-        Span<Range> parts = stackalloc Range[5];
+        Span<Range> parts = stackalloc Range[7];
         foreach (var line in text.AsSpan().EnumerateLines())
         {
             if (line.IsEmpty)
                 continue;
-            line.Split(parts, '\t');
+            bool hasFit = line.Split(parts, '\t') == parts.Length;
             int depth = int.Parse(line[parts[0]], CultureInfo.InvariantCulture);
             var node = new WdsNode
             {
@@ -93,7 +110,8 @@ static class LibraryFormat
                 Code = line[parts[2]].IsEmpty ? null : line[parts[2]].ToString(),
                 DocKey = line[parts[3]].IsEmpty ? null : line[parts[3]].ToString(),
                 Name = line[parts[4]].ToString(),
-                Edition = edition,
+                Edition = edition == Joint && hasFit ? int.Parse(line[parts[5]], CultureInfo.InvariantCulture) : edition,
+                Fit = hasFit ? int.Parse(line[parts[6]], CultureInfo.InvariantCulture) : 0,
             };
             if (depth > 0)
                 path[depth - 1].Children.Add(node);

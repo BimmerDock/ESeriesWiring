@@ -415,6 +415,19 @@ public partial class WorkspaceView : UserControl
     }
 
     /// <summary>The keys for the zoom are meant for the picture as soon as it is there.</summary>
+    void OnFilmShadeMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        // Only beside the film
+        if (e.OriginalSource == sender)
+            viewModel?.CloseFilmCommand.Execute(null);
+    }
+
+    void OnFilmVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (FilmBox.IsVisible)
+            Dispatcher.BeginInvoke(FilmBox.Focus, System.Windows.Threading.DispatcherPriority.Input);
+    }
+
     void OnEnlargedVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (EnlargedBox.IsVisible)
@@ -477,6 +490,14 @@ public partial class WorkspaceView : UserControl
         if (viewModel == null)
             return;
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (viewModel.HasFilm)
+        {
+            if (key != Key.Escape)
+                return;
+            viewModel.CloseFilmCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
         if (viewModel.HasEnlarged)
         {
             if (key != Key.Escape)

@@ -34,7 +34,7 @@
                             <DataTemplate DataType="{x:Type vm:EditionRow}">
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                     <TextBlock Style="{StaticResource GlyphStyle}" Text="&#xE73E;" Foreground="{DynamicResource SystemFillColorSuccessBrush}"/>
-                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="10,0,0,0" MinWidth="90"/>
+                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="10,0,0,0" MinWidth="110"/>
                                     <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                                 </StackPanel>
                             </DataTemplate>
@@ -64,6 +64,15 @@
                 </StackPanel>
             </Expander>
         </StackPanel>
+
+        <!-- The progress of either of the two below -->
+        <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0" Visibility="{Binding IsBuilding, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel>
+                <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="100" Height="6"/>
+                <TextBlock Text="{Binding ProgressText}" Margin="0,8,0,0"/>
+                <Button Content="{l:T Common.Cancel}" Command="{Binding CancelCommand}" Margin="0,12,0,0" HorizontalAlignment="Left"/>
+            </StackPanel>
+        </Border>
 
         <!-- Reading in -->
         <StackPanel Visibility="{Binding ShowImport, Converter={StaticResource BoolToVisibility}}">
@@ -100,13 +109,41 @@
                                     Visibility="{Binding HasLibrary, Converter={StaticResource InverseBoolToVisibility}}"/>
                         </WrapPanel>
                     </StackPanel>
-                    <StackPanel Margin="0,16,0,0" Visibility="{Binding IsBuilding, Converter={StaticResource BoolToVisibility}}">
-                        <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="100" Height="6"/>
-                        <TextBlock Text="{Binding ProgressText}" Margin="0,8,0,0"/>
-                        <Button Content="{l:T Common.Cancel}" Command="{Binding CancelCommand}" Margin="0,12,0,0" HorizontalAlignment="Left"/>
-                    </StackPanel>
                 </StackPanel>
             </Border>
         </StackPanel>
+
+        <!-- ISTA: newer versions, and the cars WDS does not have -->
+        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="{l:T Ista.Title}"/>
+        <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+                <StackPanel Visibility="{Binding HasIsta, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource GlyphStyle}" Text="&#xE73E;" Foreground="{DynamicResource SystemFillColorSuccessBrush}"/>
+                        <TextBlock Text="{Binding IstaDone}" Margin="10,0,0,0"/>
+                    </StackPanel>
+                    <Button Content="{l:T Ista.ReadAgain}" Command="{Binding OpenIstaCommand}" Margin="0,12,0,0"
+                            Visibility="{Binding ShowIstaImport, Converter={StaticResource InverseBoolToVisibility}}"/>
+                </StackPanel>
+                <StackPanel Visibility="{Binding ShowIstaImport, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Style="{StaticResource SecondaryTextStyle}" Text="{l:T Ista.Text}"/>
+                    <StackPanel Visibility="{Binding IsBuilding, Converter={StaticResource InverseBoolToVisibility}}">
+                        <StackPanel Margin="0,12,0,0" Visibility="{Binding HasIstaSource, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock>
+                                <Run Text="{Binding IstaTitle, Mode=OneWay}" FontWeight="SemiBold"/>
+                                <Run Text="{Binding IstaNote, Mode=OneWay}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                            </TextBlock>
+                            <TextBlock Style="{StaticResource PathTextStyle}" Text="{Binding IstaFolder}"/>
+                        </StackPanel>
+                        <WrapPanel Margin="0,12,0,0">
+                            <Button Style="{DynamicResource AccentButtonStyle}" Content="{l:T Ista.Start}" Command="{Binding StartIstaCommand}" Margin="0,0,8,8"
+                                    Visibility="{Binding HasIstaSource, Converter={StaticResource BoolToVisibility}}"/>
+                            <Button Content="{l:T Ista.ChooseFolder}" Command="{Binding ChooseIstaCommand}" Margin="0,0,8,8"/>
+                            <Button Content="{l:T Import.Scan}" Command="{Binding ScanIstaCommand}" Margin="0,0,8,8"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </Border>
     </StackPanel>
 </UserControl>

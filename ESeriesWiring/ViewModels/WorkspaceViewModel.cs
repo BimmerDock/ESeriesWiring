@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
 using System.Windows.Input;
 using System.Windows.Media;
+using ESeriesWiring.Core.Ista;
 using ESeriesWiring.Core.Library;
 using ESeriesWiring.Core.Vehicles;
 using ESeriesWiring.Core.Wds;
@@ -39,6 +40,14 @@ public sealed record EngineChoice(string? Engine)
     public override string ToString() => Text;
 }
 
+/// <summary>A choice of the body list (E90, E91…); null means all of the model.</summary>
+public sealed record ChassisChoice(string? Chassis)
+{
+    public string Text => Chassis ?? Loc.T("Filter.Any");
+
+    public override string ToString() => Text;
+}
+
 /// <summary>A line of the search results in the car.</summary>
 /// <param name="InText">The name does not have the words: they are somewhere in the drawing or text.</param>
 public sealed record SearchResult(WdsNode Node, string Name, string Detail, string Glyph, string Place, bool InText)
@@ -60,6 +69,9 @@ public sealed record EnlargedPicture(ImageSource Picture, string Title, string D
     public double MaxHeight => Picture.Height * Most + 80;
 }
 
+/// <summary>A film that plays over the page; its file is a temporary one.</summary>
+public sealed record PlayingFilm(string File, string Title);
+
 /// <summary>The main page: the tree of the chosen car, its documents in tabs and the details of a component.</summary>
 public sealed partial class WorkspaceViewModel : PageViewModel
 {
@@ -73,6 +85,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     TabViewModel? selectedTab;
     ComponentViewModel? component;
     EnlargedPicture? enlarged;
+    PlayingFilm? film;
     bool showFilter, showLegend;
 
     public WorkspaceViewModel() : base("Nav.Diagrams")
@@ -80,6 +93,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         ChooseCarCommand = new RelayCommand(Navigation.GoTo<CarsViewModel>);
         EnlargeCommand = new RelayCommand(p => { if (p is ComponentPicture picture) Enlarge(picture); });
         CloseEnlargedCommand = new RelayCommand(() => Enlarged = null);
+        CloseFilmCommand = new RelayCommand(() => Film = null);
         OpenEnlargedCommand = new RelayCommand(() => { if (enlarged?.Node is { } node) OpenNode(node, newTab: true); });
         OpenNodeCommand = new RelayCommand(p => { if (p is WdsNode node) OpenNode(node, newTab: Keyboard.Modifiers == ModifierKeys.Control); });
         CloseTabCommand = new RelayCommand(p => CloseTab(p as TabViewModel ?? selectedTab));
@@ -108,6 +122,8 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     public ICommand EnlargeCommand { get; }
 
     public ICommand CloseEnlargedCommand { get; }
+
+    public ICommand CloseFilmCommand { get; }
 
     public ICommand OpenEnlargedCommand { get; }
 
@@ -187,6 +203,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         SelectedTab = null;
         Component = null;
         Enlarged = null;
+        Film = null;
         Query = "";
         Roots.Clear();
         OnCarChanged();
@@ -194,7 +211,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
     void OnCarChanged()
     {
-        foreach (string name in new[] { nameof(Car), nameof(HasCar), nameof(CarTitle), nameof(CarChassis), nameof(CarPeriod), nameof(CarPicture), nameof(EditionChoices), nameof(HasEditions), nameof(Engines) })
+        foreach (string name in new[] { nameof(Car), nameof(HasCar), nameof(CarTitle), nameof(CarChassis), nameof(CarPeriod), nameof(CarPicture), nameof(EditionChoices), nameof(HasEditions), nameof(Engines), nameof(ChassisChoices), nameof(HasChassisChoices) })
             OnPropertyChanged(name);
         OnFilterChanged(save: false);
     }
@@ -235,6 +252,24 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     }
 
     public IReadOnlyList<EngineChoice> Engines => [new EngineChoice((string?)null), .. (car?.Engines ?? []).Select(e => new EngineChoice(e))];
+
+    public IReadOnlyList<ChassisChoice> ChassisChoices =>
+        car?.Model.Chassis is { Count: > 1 } all ? [new ChassisChoice((string?)null), .. all.Select(c => new ChassisChoice(c))] : [];
+
+    public bool HasChassisChoices => ChassisChoices.Count > 0;
+
+    /// <summary>The one chosen body of the model, or null.</summary>
+    string? OwnChassis => car?.Model.Chassis.Count > 1 && filter.Chassis is [var only] ? only : null;
+
+    public ChassisChoice? SelectedChassis
+    {
+        get => new(OwnChassis);
+        set
+        {
+            if (car != null && value != null && value.Chassis != OwnChassis)
+                SetFilter(filter with { Chassis = value.Chassis == null ? car.Model.Chassis : [value.Chassis] });
+        }
+    }
 
     public EngineChoice? SelectedEngine
     {
@@ -282,7 +317,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         set { if (value) SetFilter(filter with { Steering = Steering.Right }); }
     }
 
-    public bool HasFilter => filter.Engine != null || filter.BuildMonth != null || filter.Steering != Steering.Unknown;
+    public bool HasFilter => OwnChassis != null || filter.Engine != null || filter.BuildMonth != null || filter.Steering != Steering.Unknown;
 
     public string FilterText
     {
@@ -291,6 +326,8 @@ public sealed partial class WorkspaceViewModel : PageViewModel
             if (!HasFilter)
                 return Loc.T("Filter.None");
             var parts = new List<string>();
+            if (OwnChassis is { } own)
+                parts.Add(own);
             if (filter.Engine != null)
                 parts.Add(filter.Engine);
             if (filter.BuildMonth is { } month)
@@ -326,7 +363,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     void ClearFilter()
     {
         buildMonthText = "";
-        SetFilter(new VehicleFilter { Chassis = filter.Chassis });
+        SetFilter(new VehicleFilter { Chassis = car?.Model.Chassis ?? [] });
         OnFilterChanged(save: true);
     }
 
@@ -337,7 +374,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         buildMonthText = month == null ? "" : $"{month:MM}/{month:yyyy}";
         filter = new VehicleFilter
         {
-            Chassis = car.Model.Chassis,
+            Chassis = saved?.Chassis != null && car.Model.Chassis.Contains(saved.Chassis) ? [saved.Chassis] : car.Model.Chassis,
             Engine = saved?.Engine != null && car.Engines.Contains(saved.Engine) ? saved.Engine : null,
             BuildMonth = month,
             Steering = saved?.Steering ?? Steering.Unknown,
@@ -346,12 +383,12 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
     void OnFilterChanged(bool save)
     {
-        foreach (string name in new[] { nameof(SelectedEngine), nameof(BuildMonthText), nameof(IsBuildMonthInvalid), nameof(SteeringAny), nameof(SteeringLeft), nameof(SteeringRight), nameof(HasFilter), nameof(FilterText) })
+        foreach (string name in new[] { nameof(SelectedChassis), nameof(SelectedEngine), nameof(BuildMonthText), nameof(IsBuildMonthInvalid), nameof(SteeringAny), nameof(SteeringLeft), nameof(SteeringRight), nameof(HasFilter), nameof(FilterText) })
             OnPropertyChanged(name);
         if (!save || car == null)
             return;
         if (HasFilter)
-            AppSettings.Current.CarFilters[car.Model.Code] = new CarFilterData { Engine = filter.Engine, BuildMonth = filter.BuildMonth?.ToString("yyyy-MM"), Steering = filter.Steering };
+            AppSettings.Current.CarFilters[car.Model.Code] = new CarFilterData { Chassis = OwnChassis, Engine = filter.Engine, BuildMonth = filter.BuildMonth?.ToString("yyyy-MM"), Steering = filter.Steering };
         else
             AppSettings.Current.CarFilters.Remove(car.Model.Code);
         AppSettings.Save();
@@ -372,7 +409,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         var visible = new HashSet<WdsNode>();
         Mark(car.Root);
         foreach (var node in car.Root.Children.Where(visible.Contains))
-            Roots.Add(new TreeNodeViewModel(node, null, visible, tagOld: edition == null));
+            Roots.Add(new TreeNodeViewModel(node, null, visible, tagOld: edition == null && car.Model.Editions.Count > 1));
         // The first level is always open when nothing else is: it only has three or four entries
         if (open.Count == 0 && Roots.FirstOrDefault() is { } first)
             first.IsExpanded = true;
@@ -401,7 +438,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
             bool any = false;
             foreach (var child in folder.Children)
             {
-                if (child.IsDocument ? LeafCondition.Applies(child.Name, filter) : Mark(child))
+                if (child.IsDocument ? car.Applies(child, filter) : (child.Fit == 0 || car.Applies(child, filter)) && Mark(child))
                 {
                     visible.Add(child);
                     any = true;
@@ -603,6 +640,65 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
     public bool HasEnlarged => enlarged != null;
 
+    // ---- Films ---------------------------------------------------------------------------------------------------
+
+    static readonly string FilmFolder = Path.Combine(Path.GetTempPath(), "BimmerDock", "ESeriesWiring");
+
+    public PlayingFilm? Film
+    {
+        get => film;
+        set
+        {
+            if (SetProperty(ref film, value))
+                OnPropertyChanged(nameof(HasFilm));
+        }
+    }
+
+    public bool HasFilm => film != null;
+
+    /// <summary>The player needs a file: the film is copied out of the library for as long as it plays.</summary>
+    public async Task PlayAsync(string name, string title)
+    {
+        if (LibraryService.Library is not { } library)
+            return;
+        string target = Path.Combine(FilmFolder, name);
+        try
+        {
+            bool found = await Task.Run(() =>
+            {
+                DeleteFilms(except: name);
+                Directory.CreateDirectory(FilmFolder);
+                return File.Exists(target) || library.ExtractVideo(name, target);
+            });
+            if (found)
+                Film = new PlayingFilm(target, title);
+            else
+                Log.Warn($"The film {name} is not in the library");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            Log.Error($"The film {name} cannot be shown", ex);
+        }
+    }
+
+    /// <summary>The films that were played; one that is still open stays until the next time.</summary>
+    public static void DeleteFilms(string? except = null)
+    {
+        if (!Directory.Exists(FilmFolder))
+            return;
+        foreach (string file in Directory.GetFiles(FilmFolder).Where(f => Path.GetFileName(f) != except))
+        {
+            try
+            {
+                File.Delete(file);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Warn($"{file} cannot be deleted yet: {ex.Message}");
+            }
+        }
+    }
+
     void Enlarge(ComponentPicture picture) =>
         Enlarged = new EnlargedPicture(picture.Picture, $"{component?.Code} {component?.Name}".Trim(),
             string.Join(" · ", new[] { picture.Caption, picture.Detail }.Where(t => t.Length > 0)), picture.Node);
@@ -723,9 +819,9 @@ public sealed class TreeNodeViewModel : ObservableObject
         this.tagOld = tagOld;
         Node = node;
         (Name, Detail) = Labels.Entry(node, parent?.Node);
-        // The tag says what only an older edition has
-        OldTag = tagOld && node.Edition > 0 && LibraryService.Library?.Editions is [var newest, _, ..] && node.Edition < newest.Id && parent?.OldTag == null
-            ? Labels.Edition(node.Edition) : null;
+        // The tag says what only an older WDS has, or only ISTA
+        int newest = LibraryService.Library?.Editions.FirstOrDefault(e => !e.IsIsta)?.Id ?? IstaSource.Edition;
+        Tag = tagOld && node.Edition > 0 && node.Edition != newest && parent?.Tag == null ? Labels.Edition(node.Edition) : null;
     }
 
     public WdsNode Node { get; }
@@ -740,7 +836,9 @@ public sealed class TreeNodeViewModel : ObservableObject
 
     public string ToolTip => Node.IsDocument ? $"{KindText}\n{Node.Name}" : Node.Name;
 
-    public string? OldTag { get; }
+    public string? Tag { get; }
+
+    public string? TagTip => Tag == null ? null : Loc.T("Tree.Tag", Tag);
 
     public IReadOnlyList<TreeNodeViewModel> Children =>
         children ??= Node.Children.Where(visible.Contains).Select(c => new TreeNodeViewModel(c, this, visible, tagOld)).ToList();

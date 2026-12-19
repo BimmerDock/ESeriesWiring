@@ -3,6 +3,7 @@ using System.Windows.Media;
 using ESeriesWiring.Controls;
 using ESeriesWiring.Core.Diagrams;
 using ESeriesWiring.Core.Documents;
+using ESeriesWiring.Core.Ista;
 using ESeriesWiring.Core.Library;
 using ESeriesWiring.Core.Wds;
 using ESeriesWiring.Localization;
@@ -11,18 +12,18 @@ using ESeriesWiring.Services;
 
 namespace ESeriesWiring.ViewModels;
 
-/// <summary>The version of a document in one edition, as a button above it.</summary>
-public sealed class VersionChoice(TabViewModel owner, DocVersion version) : ObservableObject
+/// <summary>The version of a document in one edition, or in several that have the same one, as a button above it.</summary>
+public sealed class VersionChoice(TabViewModel owner, IReadOnlyList<DocVersion> versions) : ObservableObject
 {
-    public DocVersion Version { get; } = version;
+    public DocVersion Version { get; } = versions[0];
 
-    public string Text => Labels.Edition(Version.Edition);
+    public string Text => string.Join(" = ", versions.Select(v => Labels.Edition(v.Edition)));
 
-    public string ToolTip => Loc.T("Doc.Version.Tip", LibraryService.Library?.Editions.FirstOrDefault(e => e.Id == Version.Edition)?.Date ?? "");
+    public string ToolTip => Loc.T("Doc.Version.Tip", string.Join(", ", versions.Select(v => LibraryService.Library?.Editions.FirstOrDefault(e => e.Id == v.Edition)?.Date)));
 
     public bool IsSelected
     {
-        get => owner.Version == Version;
+        get => owner.Version?.ContentId == Version.ContentId;
         set { if (value) owner.Version = Version; }
     }
 
@@ -100,12 +101,17 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
 
     public bool HasVersions => Versions.Count > 0;
 
-    /// <summary>"Corrected in v15", "only in v12", "the same in v12 and v15"</summary>
+    /// <summary>"Corrected in v15: 15A → 20A", "only in v12", "the same in v12 and v15"</summary>
     public string VersionText { get; private set; } = "";
+
+    /// <summary>The newest version says something else than the one before it, and not only in other words.</summary>
+    public bool IsChanged { get; private set; }
 
     public bool IsOldOnly { get; private set; }
 
-    public string? VersionTip => HasVersions ? Loc.T("Doc.Changed.Tip") : null;
+    public string? VersionTip => HasVersions ? versionTip ?? Loc.T("Doc.Changed.Tip") : null;
+
+    string? versionTip;
 
     public DocVersion? Version
     {
@@ -158,7 +164,11 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
     }
 
     /// <summary>The language of the app has changed.</summary>
-    public void Refresh() => Describe();
+    public void Refresh()
+    {
+        Describe();
+        _ = CompareAsync();
+    }
 
     void Open()
     {
@@ -170,6 +180,7 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
         allVersions = versions;
         Describe();
         _ = LoadAsync();
+        _ = CompareAsync();
     }
 
     IReadOnlyList<DocVersion> allVersions = [];
@@ -185,16 +196,68 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
             Title = $"{parent.Code} – {Title}";
         Place = Workspace.Car == null ? "" : string.Join(" › ", Workspace.Car.PathTo(node).Select(n => n.Name));
 
-        bool differ = allVersions.Select(v => v.ContentId).Distinct().Count() > 1;
-        Versions = differ ? allVersions.Select(v => new VersionChoice(this, v)).ToList() : [];
+        var contents = allVersions.GroupBy(v => v.ContentId).Select(g => g.ToList()).ToList();
+        Versions = contents.Count > 1 ? contents.Select(c => new VersionChoice(this, c)).ToList() : [];
         IsOldOnly = library.Editions.Count > 1 && allVersions.Count == 1 && allVersions[0].Edition != library.Editions[0].Id;
+        // What has changed is found out by CompareAsync
+        IsChanged = false;
+        versionTip = null;
         VersionText = library.Editions.Count < 2 || allVersions.Count == 0 ? ""
-            : differ ? Loc.T("Doc.Changed", Labels.Edition(allVersions[0].Edition))
-            : allVersions.Count == 1 ? Loc.T("Doc.Only", Labels.Edition(allVersions[0].Edition))
+            : contents.Count > 1 ? Loc.T("Doc.Comparing")
+            : allVersions.Count == 1 ? Loc.T("Doc.Only", In(allVersions[0].Edition))
             : Loc.T("Doc.Same", string.Join(" = ", allVersions.Select(v => Labels.Edition(v.Edition))));
-        foreach (string name in new[] { nameof(Node), nameof(Title), nameof(Detail), nameof(Glyph), nameof(KindText), nameof(Place), nameof(CanGoBack), nameof(CanGoForward), nameof(Versions), nameof(HasVersions), nameof(VersionText), nameof(VersionTip), nameof(IsOldOnly) })
+        foreach (string name in new[] { nameof(IsChanged), nameof(Node), nameof(Title), nameof(Detail), nameof(Glyph), nameof(KindText), nameof(Place), nameof(CanGoBack), nameof(CanGoForward), nameof(Versions), nameof(HasVersions), nameof(VersionText), nameof(VersionTip), nameof(IsOldOnly) })
             OnPropertyChanged(name);
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+    }
+
+    /// <summary>"in ISTA", "a v15-ben"</summary>
+    static string In(int edition) => edition == IstaSource.Edition ? Loc.T("Doc.InIsta") : Loc.T("Doc.InWds", Labels.Edition(edition));
+
+    /// <summary>Says what the newest version has changed compared to the one before it.</summary>
+    async Task CompareAsync()
+    {
+        const int Most = 5;
+        if (LibraryService.Library is not { } library || Node is not { } node || !HasVersions)
+            return;
+        var newer = Versions[0].Version;
+        var older = Versions[1].Version;
+        string text;
+        string? tip = null;
+        bool changed = true;
+        try
+        {
+            if (node.Kind == DocKind.Diagram)
+            {
+                var changes = await Task.Run(() => VersionComparer.Compare(library.ReadDiagram(older), library.ReadDiagram(newer)));
+                changed = !changes.IsNone;
+                text = !changed ? Loc.T("Doc.SameContent", Labels.Edition(older.Edition))
+                    : changes is { Removed: [var from], Added: [var to] } ? Loc.T("Doc.Changed.What", In(newer.Edition), $"{from} → {to}")
+                    : Loc.T("Doc.Changed.What", In(newer.Edition), string.Join("   ", new[] { Short("−", changes.Removed), Short("+", changes.Added) }.Where(t => t.Length > 0)));
+                if (changed)
+                    tip = string.Join("\n\n", new[] { List("Doc.Changed.Removed", changes.Removed), List("Doc.Changed.Added", changes.Added) }.Where(t => t.Length > 0));
+            }
+            else
+            {
+                changed = !await Task.Run(() => VersionComparer.SameText(library.ReadDocument(older), library.ReadDocument(newer)));
+                text = changed ? Loc.T("Doc.Changed", In(newer.Edition)) : Loc.T("Doc.SameContent", Labels.Edition(older.Edition));
+            }
+        }
+        catch (Exception ex) when (ex is System.Xml.XmlException or InvalidDataException or IOException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            text = Loc.T("Doc.Changed", In(newer.Edition));
+        }
+        if (node != Node || Versions.Count == 0 || Versions[0].Version != newer)
+            return;
+        (VersionText, versionTip, IsChanged) = (text, tip, changed);
+        foreach (string name in new[] { nameof(VersionText), nameof(VersionTip), nameof(IsChanged) })
+            OnPropertyChanged(name);
+
+        static string Short(string sign, IReadOnlyList<string> labels) =>
+            labels.Count == 0 ? "" : $"{sign} {string.Join(", ", labels.Take(Most))}{(labels.Count > Most ? "…" : "")}";
+
+        static string List(string title, IReadOnlyList<string> labels) =>
+            labels.Count == 0 ? "" : $"{Loc.T(title)}\n{string.Join(", ", labels.Take(60))}{(labels.Count > 60 ? "…" : "")}";
     }
 
     async Task LoadAsync()
@@ -236,7 +299,8 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
             }
             var builder = new PageBuilder(name => Labels.Picture(library.ReadImage(name, wanted.Edition)),
                 code => Workspace.Car?.IsComponent(code) == true, Workspace.OpenCode,
-                clicked => Workspace.Enlarged = new EnlargedPicture(clicked, Title, Detail, null));
+                clicked => Workspace.Enlarged = new EnlargedPicture(clicked, Title, Detail, null),
+                film => _ = Workspace.PlayAsync(film, Title));
             Set(null, builder.Build(page), null, null, page.IsTruncated);
         }
         catch (Exception ex) when (ex is System.Xml.XmlException or InvalidDataException or IOException or Microsoft.Data.Sqlite.SqliteException)

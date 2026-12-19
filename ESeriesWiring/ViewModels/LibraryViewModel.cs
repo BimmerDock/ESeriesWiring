@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
+using ESeriesWiring.Core.Ista;
 using ESeriesWiring.Core.Library;
 using ESeriesWiring.Core.Wds;
 using ESeriesWiring.Localization;
@@ -37,13 +38,14 @@ public sealed class SourceChoice(WdsSource source, bool alreadyThere) : Observab
 
 public sealed record EditionRow(string Title, string Detail);
 
-/// <summary>What is in the library, and reading WDS folders into it. Shown in the settings.</summary>
+/// <summary>What is in the library, and reading WDS folders and ISTA into it. Shown in the settings.</summary>
 public sealed class LibraryViewModel : PageViewModel
 {
     /// <summary>Both known editions need about 840 MB; the old library stays until the new one is complete.</summary>
-    const long NeededPerEdition = 700_000_000;
+    const long NeededPerEdition = 700_000_000, NeededForIsta = 800_000_000;
 
-    bool isScanning, isBuilding, isImportOpen;
+    bool isScanning, isBuilding, isImportOpen, isIstaOpen;
+    IstaSource? ista;
     double progress;
     string progressText = "";
     string? message;
@@ -61,7 +63,15 @@ public sealed class LibraryViewModel : PageViewModel
         });
         ChooseFolderCommand = new RelayCommand(ChooseFolder, () => !IsBuilding && !IsScanning);
         ScanCommand = new AsyncRelayCommand(() => ScanAsync(FixedDrives(), depth: 3), () => !IsBuilding && !IsScanning);
-        StartCommand = new AsyncRelayCommand(BuildAsync, () => !IsBuilding && Sources.Any(s => s.IsSelected));
+        StartCommand = new AsyncRelayCommand(() => BuildAsync(Sources.Where(s => s.IsSelected).Select(s => s.Source).ToList(), null), () => !IsBuilding && Sources.Any(s => s.IsSelected));
+        OpenIstaCommand = new RelayCommand(() =>
+        {
+            isIstaOpen = true;
+            RefreshIsta();
+        });
+        ChooseIstaCommand = new RelayCommand(ChooseIsta, () => !IsBuilding && !IsScanning);
+        ScanIstaCommand = new AsyncRelayCommand(() => ScanIstaAsync(FixedDrives()), () => !IsBuilding && !IsScanning);
+        StartIstaCommand = new AsyncRelayCommand(() => BuildAsync([], ista), () => !IsBuilding && ista?.IsComplete == true);
         CancelCommand = new RelayCommand(() => cancel?.Cancel(), () => IsBuilding);
         OpenLibraryCommand = new RelayCommand(OpenLibrary, () => !IsBuilding);
         OpenFolderCommand = new RelayCommand(() => MainViewModel.OpenFolder(Path.GetDirectoryName(LibraryService.CurrentPath)!));
@@ -76,6 +86,14 @@ public sealed class LibraryViewModel : PageViewModel
     public ICommand ScanCommand { get; }
 
     public ICommand StartCommand { get; }
+
+    public ICommand OpenIstaCommand { get; }
+
+    public ICommand ChooseIstaCommand { get; }
+
+    public ICommand ScanIstaCommand { get; }
+
+    public ICommand StartIstaCommand { get; }
 
     public ICommand CancelCommand { get; }
 
@@ -109,6 +127,62 @@ public sealed class LibraryViewModel : PageViewModel
     public bool ShowImport => !HasLibrary || isImportOpen;
 
     public bool HasSources => Sources.Count > 0;
+
+    // ---- ISTA ----------------------------------------------------------------------------------------------------
+
+    LibraryEdition? IstaInLibrary => LibraryService.Library?.Editions.FirstOrDefault(e => e.IsIsta);
+
+    public bool HasIsta => IstaInLibrary != null;
+
+    public string IstaDone => IstaInLibrary is { } edition ? Loc.T("Ista.Done", edition.Version, edition.Date) : "";
+
+    /// <summary>Once it is in the library, reading it in again is only shown on request.</summary>
+    public bool ShowIstaImport => !HasIsta || isIstaOpen;
+
+    public bool HasIstaSource => ista != null;
+
+    public string IstaTitle => ista == null ? "" : $"BMW ISTA {ista.Version} ({ista.Date})";
+
+    public string IstaFolder => ista?.Root ?? "";
+
+    public string IstaNote => ista is { IsComplete: false } ? Loc.T("Ista.Incomplete", string.Join(", ", ista.Missing)) : "";
+
+    void RefreshIsta()
+    {
+        foreach (string name in new[] { nameof(HasIsta), nameof(IstaDone), nameof(ShowIstaImport), nameof(HasIstaSource), nameof(IstaTitle), nameof(IstaFolder), nameof(IstaNote) })
+            OnPropertyChanged(name);
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    void ChooseIsta()
+    {
+        var dialog = new OpenFolderDialog { Title = Loc.T("Ista.Choose") };
+        if (dialog.ShowDialog() == true)
+            _ = ScanIstaAsync([dialog.FolderName]);
+    }
+
+    async Task ScanIstaAsync(IReadOnlyList<string> folders)
+    {
+        IsScanning = true;
+        Message = null;
+        try
+        {
+            var found = await Task.Run(() => IstaSource.Best(folders.SelectMany(f => IstaSource.Find(f, 3))));
+            if (found.Count > 0)
+                ista = found[0];
+            else
+                Show(Loc.T("Ista.NothingFound"), error: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Show(ex.Message, error: true);
+        }
+        finally
+        {
+            IsScanning = false;
+            RefreshIsta();
+        }
+    }
 
     public bool IsScanning
     {
@@ -174,10 +248,10 @@ public sealed class LibraryViewModel : PageViewModel
         Problems = [];
         if (LibraryService.Library is { } library)
         {
-            Editions = library.Editions.Select(e => new EditionRow($"WDS v{e.Version}", Loc.T("Library.Edition", e.Date, library.Models.Count(m => m.Editions.Contains(e.Id))))).ToList();
+            Editions = library.Editions.Select(e => new EditionRow(e.IsIsta ? $"ISTA {e.Version}" : $"WDS v{e.Version}", Loc.T("Library.Edition", e.Date, library.Models.Count(m => m.Editions.Contains(e.Id))))).ToList();
             var (documents, images) = library.Count();
             Summary = Loc.T("Library.Summary", documents.ToString("N0", Loc.Instance.Culture), images.ToString("N0", Loc.Instance.Culture), (new FileInfo(library.FilePath).Length / 1e6).ToString("N0", Loc.Instance.Culture));
-            Problems = library.Problems().Select(p => $"v{p.Edition}  {p.File}: " + p.Message switch
+            Problems = library.Problems().Select(p => $"{Labels.Edition(p.Edition)}  {p.File}: " + p.Message switch
             {
                 "missing" => Loc.T("Library.Problem.Missing"),
                 "truncated" => Loc.T("Library.Problem.Truncated"),
@@ -186,6 +260,7 @@ public sealed class LibraryViewModel : PageViewModel
         }
         foreach (string name in new[] { nameof(HasLibrary), nameof(ShowImport), nameof(LibraryPath), nameof(LibraryError), nameof(Editions), nameof(Summary), nameof(Problems), nameof(HasProblems), nameof(ProblemsTitle) })
             OnPropertyChanged(name);
+        RefreshIsta();
     }
 
     internal static IReadOnlyList<string> FixedDrives() =>
@@ -229,17 +304,11 @@ public sealed class LibraryViewModel : PageViewModel
         OnPropertyChanged(nameof(HasSources));
     }
 
-    async Task BuildAsync()
+    async Task BuildAsync(IReadOnlyList<WdsSource> chosen, IstaSource? chosenIsta)
     {
-        var chosen = Sources.Where(s => s.IsSelected).Select(s => s.Source).ToList();
         string target = LibraryService.CurrentPath;
-        var present = LibraryService.Library?.Editions.Select(e => e.Id).ToList() ?? [];
-        // New editions are added to what is there; one that is there already means: build it all again
-        bool keep = present.Count > 0 && !chosen.Any(s => present.Contains(s.Edition));
-        if (!keep && present.Except(chosen.Select(s => s.Edition)).Any()
-            && System.Windows.MessageBox.Show(Loc.T("Import.ReplaceQuestion"), Loc.T("App.Name"), System.Windows.MessageBoxButton.OKCancel,
-                System.Windows.MessageBoxImage.Warning) != System.Windows.MessageBoxResult.OK)
-            return;
+        // What is there stays; an edition that is read in again is exchanged
+        bool keep = HasLibrary;
 
         IsBuilding = true;
         Message = null;
@@ -256,17 +325,19 @@ public sealed class LibraryViewModel : PageViewModel
         {
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(target))!);
-            long needed = NeededPerEdition * chosen.Count + (keep ? new FileInfo(target).Length : 0);
+            long needed = NeededPerEdition * chosen.Count + (chosenIsta == null ? 0 : NeededForIsta) + (keep ? new FileInfo(target).Length : 0);
             if (drive.AvailableFreeSpace < needed)
             {
                 Show(Loc.T("Import.NoSpace", drive.Name, (needed / 1e9).ToString("N1", Loc.Instance.Culture)), error: true);
                 return;
             }
-            Log.Info($"Reading {string.Join(", ", chosen.Select(s => "v" + s.Version))} into {target}, keep: {keep}");
+            Log.Info($"Reading {string.Join(", ", [.. chosen.Select(s => "v" + s.Version), .. chosenIsta == null ? Array.Empty<string>() : ["ISTA " + chosenIsta.Version]])} into {target}, keep: {keep}");
             WiringLibrary.ReleaseFiles();
-            var result = await Task.Run(() => LibraryBuilder.Build(target, chosen, keep, report, token), token);
+            var result = await Task.Run(() => LibraryBuilder.Build(target, chosen, chosenIsta, keep, report, token), token);
             Log.Info($"Library built: {result.Documents} documents, {result.Images} pictures, {result.Problems.Count} problems, {result.Duration:mm\\:ss}");
-            isImportOpen = false;
+            isImportOpen = isIstaOpen = false;
+            if (chosenIsta != null)
+                ista = null;
             LibraryService.OpenCurrent();
             Sources.Clear();
             OnPropertyChanged(nameof(HasSources));
@@ -294,6 +365,7 @@ public sealed class LibraryViewModel : PageViewModel
         BuildPhase.Diagrams => Loc.T("Import.Phase.Diagrams", p.Version, p.Done.ToString("N0", Loc.Instance.Culture), p.Total.ToString("N0", Loc.Instance.Culture)),
         BuildPhase.Documents => Loc.T("Import.Phase.Documents", p.Version, p.Done.ToString("N0", Loc.Instance.Culture), p.Total.ToString("N0", Loc.Instance.Culture)),
         BuildPhase.Images => Loc.T("Import.Phase.Images", p.Version, p.Done.ToString("N0", Loc.Instance.Culture), p.Total.ToString("N0", Loc.Instance.Culture)),
+        BuildPhase.Films => Loc.T("Import.Phase.Films", p.Version, p.Done + 1, p.Total),
         _ => Loc.T("Import.Phase.Index"),
     };
 
