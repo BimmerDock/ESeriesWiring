@@ -153,6 +153,7 @@
             </Border>
             <Button Style="{DynamicResource AccentButtonStyle}" HorizontalAlignment="Center" Padding="20,9" Margin="0,22,0,0"
                     Content="{l:T Cars.Welcome.Button}" Command="{Binding ImportCommand}"/>
+            <Button HorizontalAlignment="Center" Padding="20,9" Margin="0,10,0,0" Content="{l:T Cars.Welcome.Load}" Command="{Binding ImportCommand}"/>
         </StackPanel>
 
         <DockPanel Margin="32,24,0,0" Visibility="{Binding HasLibrary, Converter={StaticResource BoolToVisibility}}">

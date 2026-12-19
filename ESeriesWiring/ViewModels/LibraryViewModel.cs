@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Windows;
 using System.Windows.Input;
 using ESeriesWiring.Core.Ista;
 using ESeriesWiring.Core.Library;
@@ -73,7 +74,9 @@ public sealed class LibraryViewModel : PageViewModel
         ScanIstaCommand = new AsyncRelayCommand(() => ScanIstaAsync(FixedDrives()), () => !IsBuilding && !IsScanning);
         StartIstaCommand = new AsyncRelayCommand(() => BuildAsync([], ista), () => !IsBuilding && ista?.IsComplete == true);
         CancelCommand = new RelayCommand(() => cancel?.Cancel(), () => IsBuilding);
-        OpenLibraryCommand = new RelayCommand(OpenLibrary, () => !IsBuilding);
+        SaveCommand = new RelayCommand(Save, () => !IsBuilding && HasLibrary);
+        LoadCommand = new RelayCommand(ChooseFile, () => !IsBuilding);
+        LoadFoundCommand = new AsyncRelayCommand(() => found == null ? Task.CompletedTask : LoadAsync(found.Path), () => !IsBuilding && found != null);
         OpenFolderCommand = new RelayCommand(() => MainViewModel.OpenFolder(Path.GetDirectoryName(LibraryService.CurrentPath)!));
         LibraryService.Changed += Refresh;
         Refresh();
@@ -97,7 +100,11 @@ public sealed class LibraryViewModel : PageViewModel
 
     public ICommand CancelCommand { get; }
 
-    public ICommand OpenLibraryCommand { get; }
+    public ICommand SaveCommand { get; }
+
+    public ICommand LoadCommand { get; }
+
+    public ICommand LoadFoundCommand { get; }
 
     public ICommand OpenFolderCommand { get; }
 
@@ -118,6 +125,164 @@ public sealed class LibraryViewModel : PageViewModel
     public bool HasProblems => Problems.Count > 0;
 
     public string ProblemsTitle => Loc.T("Library.Problems", Problems.Count);
+
+    // ---- To and from another PC ----------------------------------------------------------------------------------
+
+    /// <summary>A library file that lies about on a PC that has none yet.</summary>
+    LibraryFileInfo? found;
+
+    public bool HasFound => !HasLibrary && found != null;
+
+    public string FoundTitle => found == null ? "" : Describe(found);
+
+    public string FoundPath => found?.Path ?? "";
+
+    /// <summary>"ISTA 4.59.40, WDS v15, WDS v12 · 1 321 MB · 2026. 12. 19."</summary>
+    static string Describe(LibraryFileInfo file) =>
+        $"{string.Join(", ", file.Editions.Select(NameOf))} · {Megabytes(file.Size)} MB · {file.Written.ToString("d", Loc.Instance.Culture)}";
+
+    static string NameOf(LibraryEdition edition) => edition.IsIsta ? $"ISTA {edition.Version}" : $"WDS v{edition.Version}";
+
+    static string Megabytes(long bytes) => (bytes / 1e6).ToString("N0", Loc.Instance.Culture);
+
+    /// <summary>Looks beside the app, where downloads land, and on the USB sticks.</summary>
+    async Task FindFileAsync()
+    {
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var folders = new[] { Path.GetDirectoryName(Environment.ProcessPath) ?? "", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Path.Combine(home, "Downloads"),
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) }
+            .Concat(DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Removable && d.IsReady).Select(d => d.RootDirectory.FullName)).Where(f => f.Length > 0).ToList();
+        try
+        {
+            found = (await Task.Run(() => LibraryFile.Find(folders))).FirstOrDefault();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A stick that was pulled out: the file can still be chosen
+            Log.Error("Looking for library files failed", ex);
+        }
+        RefreshFound();
+    }
+
+    void RefreshFound()
+    {
+        foreach (string name in new[] { nameof(HasFound), nameof(FoundTitle), nameof(FoundPath) })
+            OnPropertyChanged(name);
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    static string FileFilter => $"{Loc.T("Library.FileType")} (*{LibraryFile.Extension})|*{LibraryFile.Extension}";
+
+    void Save()
+    {
+        var dialog = new SaveFileDialog { Title = Loc.T("Library.Save"), Filter = FileFilter, FileName = "ESeriesWiring" + LibraryFile.Extension };
+        if (dialog.ShowDialog() == true)
+            _ = SaveAsync(dialog.FileName);
+    }
+
+    internal async Task SaveAsync(string target)
+    {
+        if (IsSame(target, LibraryService.CurrentPath))
+            Show(Loc.T("Library.Load.Same"), error: true);
+        else if (await CopyAsync(LibraryService.CurrentPath, target, "Library.Save.Failed"))
+            Show(Loc.T("Library.Save.Done", target), error: false);
+    }
+
+    void ChooseFile()
+    {
+        var dialog = new OpenFileDialog { Title = Loc.T("Library.Load"), Filter = FileFilter };
+        if (dialog.ShowDialog() == true)
+            _ = LoadAsync(dialog.FileName);
+    }
+
+    /// <summary>Takes over a library file. The one that is there is only replaced by a complete one, and after asking.</summary>
+    internal async Task LoadAsync(string source, bool ask = true)
+    {
+        Message = null;
+        if (IsSame(source, LibraryService.CurrentPath))
+        {
+            Show(Loc.T("Library.Load.Same"), error: true);
+            return;
+        }
+        if (ask && LibraryService.Library is { } old)
+        {
+            try
+            {
+                var file = await Task.Run(() => LibraryFile.Inspect(source));
+                string now = $"{string.Join(", ", old.Editions.Select(NameOf))} · {Megabytes(new FileInfo(old.FilePath).Length)} MB";
+                if (MessageBox.Show(Loc.T("Library.Load.Replace", now, Describe(file)), Loc.T("Library.Load"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+                    return;
+            }
+            catch (Exception ex) when (IsFileProblem(ex))
+            {
+                Show(Loc.T("Library.Load.Failed", Reason(ex)), error: true);
+                return;
+            }
+        }
+        // It may be the one at the usual place, when another one was opened from elsewhere
+        if (!IsSame(source, LibraryService.DefaultPath) && !await CopyAsync(source, LibraryService.DefaultPath, "Library.Load.Failed"))
+            return;
+        isImportOpen = isIstaOpen = false;
+        found = null;
+        LibraryService.OpenDefault();
+        RefreshFound();
+        if (HasLibrary)
+            Show(Loc.T("Library.Load.Done"), error: false);
+    }
+
+    static bool IsSame(string a, string b) => string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+
+    static bool IsFileProblem(Exception ex) => ex is IOException or UnauthorizedAccessException or SqliteException or InvalidDataException or LibraryFormatException;
+
+    static string Reason(Exception ex) => ex switch
+    {
+        LibraryFormatException format => Loc.T(format.IsNewer ? "Library.Error.Newer" : "Library.Load.NotOurs"),
+        InvalidDataException => Loc.T("Library.Load.Incomplete"),
+        _ => ex.Message,
+    };
+
+    async Task<bool> CopyAsync(string source, string target, string failed)
+    {
+        IsBuilding = true;
+        Message = null;
+        Progress = 0;
+        ProgressText = "";
+        cancel = new CancellationTokenSource();
+        var token = cancel.Token;
+        var report = new Progress<(long Done, long Total)>(p =>
+        {
+            Progress = p.Done * 100.0 / p.Total;
+            ProgressText = Loc.T("Library.Copying", Megabytes(p.Done), Megabytes(p.Total));
+        });
+        try
+        {
+            long needed = new FileInfo(source).Length;
+            // Network folders have no drive to ask
+            if (Path.GetPathRoot(Path.GetFullPath(target)) is { } root && !root.StartsWith(@"\\", StringComparison.Ordinal) && new DriveInfo(root) is { IsReady: true } drive && drive.AvailableFreeSpace < needed)
+            {
+                Show(Loc.T("Library.NoSpace", drive.Name, Megabytes(needed)), error: true);
+                return false;
+            }
+            Log.Info($"Copying the library {source} to {target}");
+            await Task.Run(() => LibraryFile.Copy(source, target, report, token), token);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            Show(Loc.T("Library.Cancelled"), error: false);
+        }
+        catch (Exception ex) when (IsFileProblem(ex))
+        {
+            Log.Error("The library could not be copied", ex);
+            Show(Loc.T(failed, Reason(ex)), error: true);
+        }
+        finally
+        {
+            IsBuilding = false;
+            cancel = null;
+        }
+        return false;
+    }
 
     // ---- Reading in ----------------------------------------------------------------------------------------------
 
@@ -230,6 +395,8 @@ public sealed class LibraryViewModel : PageViewModel
         // Nothing there yet: save the user from looking for the folder
         if (!HasLibrary && Sources.Count == 0 && !IsScanning && !IsBuilding)
             _ = ScanAsync(FixedDrives(), depth: 3);
+        if (!HasLibrary && found == null && !IsBuilding)
+            _ = FindFileAsync();
     }
 
     protected override void OnLanguageChanged()
@@ -248,9 +415,9 @@ public sealed class LibraryViewModel : PageViewModel
         Problems = [];
         if (LibraryService.Library is { } library)
         {
-            Editions = library.Editions.Select(e => new EditionRow(e.IsIsta ? $"ISTA {e.Version}" : $"WDS v{e.Version}", Loc.T("Library.Edition", e.Date, library.Models.Count(m => m.Editions.Contains(e.Id))))).ToList();
+            Editions = library.Editions.Select(e => new EditionRow(NameOf(e), Loc.T("Library.Edition", e.Date, library.Models.Count(m => m.Editions.Contains(e.Id))))).ToList();
             var (documents, images) = library.Count();
-            Summary = Loc.T("Library.Summary", documents.ToString("N0", Loc.Instance.Culture), images.ToString("N0", Loc.Instance.Culture), (new FileInfo(library.FilePath).Length / 1e6).ToString("N0", Loc.Instance.Culture));
+            Summary = Loc.T("Library.Summary", documents.ToString("N0", Loc.Instance.Culture), images.ToString("N0", Loc.Instance.Culture), Megabytes(new FileInfo(library.FilePath).Length));
             Problems = library.Problems().Select(p => $"{Labels.Edition(p.Edition)}  {p.File}: " + p.Message switch
             {
                 "missing" => Loc.T("Library.Problem.Missing"),
@@ -261,6 +428,7 @@ public sealed class LibraryViewModel : PageViewModel
         foreach (string name in new[] { nameof(HasLibrary), nameof(ShowImport), nameof(LibraryPath), nameof(LibraryError), nameof(Editions), nameof(Summary), nameof(Problems), nameof(HasProblems), nameof(ProblemsTitle) })
             OnPropertyChanged(name);
         RefreshIsta();
+        RefreshFound();
     }
 
     internal static IReadOnlyList<string> FixedDrives() =>
@@ -368,19 +536,6 @@ public sealed class LibraryViewModel : PageViewModel
         BuildPhase.Films => Loc.T("Import.Phase.Films", p.Version, p.Done + 1, p.Total),
         _ => Loc.T("Import.Phase.Index"),
     };
-
-    void OpenLibrary()
-    {
-        var dialog = new OpenFileDialog
-        {
-            Title = Loc.T("Library.OpenOther"),
-            Filter = $"{Loc.T("Library.FileType")} (*{LibraryService.FileExtension})|*{LibraryService.FileExtension}",
-        };
-        if (dialog.ShowDialog() != true)
-            return;
-        LibraryService.Open(dialog.FileName);
-        Message = null;
-    }
 
     void Show(string text, bool error)
     {

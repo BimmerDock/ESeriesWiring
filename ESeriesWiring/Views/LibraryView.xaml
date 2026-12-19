@@ -43,12 +43,13 @@
                     <TextBlock Style="{StaticResource SecondaryTextStyle}" Text="{Binding Summary}" Margin="0,4,0,0"/>
                     <TextBlock Style="{StaticResource PathTextStyle}" Text="{Binding LibraryPath}" Margin="0,6,0,0"/>
                     <WrapPanel Margin="0,14,0,0">
-                        <Button Content="{l:T Common.OpenFolder}" Command="{Binding OpenFolderCommand}" Margin="0,0,8,0"/>
-                        <Button Content="{l:T Library.OpenOther}" Command="{Binding OpenLibraryCommand}" Margin="0,0,8,0"/>
-                        <Button Content="{l:T Library.ReadAgain}" Command="{Binding OpenImportCommand}"
+                        <Button Content="{l:T Library.Save}" Command="{Binding SaveCommand}" Margin="0,0,8,8"/>
+                        <Button Content="{l:T Library.Load}" Command="{Binding LoadCommand}" Margin="0,0,8,8"/>
+                        <Button Content="{l:T Common.OpenFolder}" Command="{Binding OpenFolderCommand}" Margin="0,0,8,8"/>
+                        <Button Content="{l:T Library.ReadAgain}" Command="{Binding OpenImportCommand}" Margin="0,0,0,8"
                                 Visibility="{Binding ShowImport, Converter={StaticResource InverseBoolToVisibility}}"/>
                     </WrapPanel>
-                    <TextBlock Style="{StaticResource SecondaryTextStyle}" Text="{l:T Library.CopyHint}" Margin="0,12,0,0"/>
+                    <TextBlock Style="{StaticResource SecondaryTextStyle}" Text="{l:T Library.CopyHint}" Margin="0,4,0,0"/>
                 </StackPanel>
             </Border>
             <Expander Header="{Binding ProblemsTitle}" Margin="0,10,0,0" Visibility="{Binding HasProblems, Converter={StaticResource BoolToVisibility}}">
@@ -73,6 +74,25 @@
                 <Button Content="{l:T Common.Cancel}" Command="{Binding CancelCommand}" Margin="0,12,0,0" HorizontalAlignment="Left"/>
             </StackPanel>
         </Border>
+
+        <!-- From another PC -->
+        <StackPanel Visibility="{Binding HasLibrary, Converter={StaticResource InverseBoolToVisibility}}">
+            <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="{l:T Library.Load.Title}"/>
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource SecondaryTextStyle}" Text="{l:T Library.Load.Text}"/>
+                    <StackPanel Margin="0,12,0,0" Visibility="{Binding HasFound, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="{Binding FoundTitle}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock Style="{StaticResource PathTextStyle}" Text="{Binding FoundPath}"/>
+                    </StackPanel>
+                    <WrapPanel Margin="0,12,0,0">
+                        <Button Style="{DynamicResource AccentButtonStyle}" Content="{l:T Library.Load.Found}" Command="{Binding LoadFoundCommand}" Margin="0,0,8,0"
+                                Visibility="{Binding HasFound, Converter={StaticResource BoolToVisibility}}"/>
+                        <Button Content="{l:T Library.Load.Choose}" Command="{Binding LoadCommand}"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
 
         <!-- Reading in -->
         <StackPanel Visibility="{Binding ShowImport, Converter={StaticResource BoolToVisibility}}">
@@ -105,8 +125,6 @@
                                     Visibility="{Binding HasSources, Converter={StaticResource BoolToVisibility}}"/>
                             <Button Content="{l:T Import.ChooseFolder}" Command="{Binding ChooseFolderCommand}" Margin="0,0,8,8"/>
                             <Button Content="{l:T Import.Scan}" Command="{Binding ScanCommand}" Margin="0,0,8,8"/>
-                            <Button Content="{l:T Library.OpenOther}" Command="{Binding OpenLibraryCommand}" Margin="0,0,8,8"
-                                    Visibility="{Binding HasLibrary, Converter={StaticResource InverseBoolToVisibility}}"/>
                         </WrapPanel>
                     </StackPanel>
                 </StackPanel>

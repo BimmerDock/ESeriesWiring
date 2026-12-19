@@ -7,11 +7,9 @@ namespace ESeriesWiring.Services;
 /// <summary>The library that is open in the app.</summary>
 public static class LibraryService
 {
-    public const string FileExtension = ".wdslib";
-
     /// <summary>Shared by all users of the PC, next to the data of the other BimmerDock apps.</summary>
-    public static string DefaultPath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "BimmerDock", "Wiring", "wds" + FileExtension);
+    public static string DefaultPath { get; internal set; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "BimmerDock", "Wiring", "wds" + LibraryFile.Extension);
 
     public static string CurrentPath => AppSettings.Current.LibraryPath ?? DefaultPath;
 
@@ -48,9 +46,10 @@ public static class LibraryService
         Changed?.Invoke();
     }
 
-    public static void Open(string path)
+    /// <summary>Opens the library at its usual place, after it was put there.</summary>
+    public static void OpenDefault()
     {
-        AppSettings.Current.LibraryPath = string.Equals(path, DefaultPath, StringComparison.OrdinalIgnoreCase) ? null : path;
+        AppSettings.Current.LibraryPath = null;
         AppSettings.Save();
         OpenCurrent();
     }

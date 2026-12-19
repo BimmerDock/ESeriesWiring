@@ -54,6 +54,12 @@ a nálad meglévő WDS-t, és onnantól ezek nélkül, gyorsan és kereshetően 
 - **A vezetékek a saját színükkel látszanak**, a csíkjaikkal együtt, ahol a rajz megadja a színt. Gombbal kikapcsolható, a
   Beállításokban pedig az is, hogy induláskor így legyen-e. A szín a felirat alatt is ott van (BR/SW…), rámutatva kiírva is.
 - **Szűrő** motorra, gyártási hónapra és kormányoldalra. Csak azt rejti el, ami biztosan másik autóhoz tartozik.
+- **BMW ISTA is** (nem kötelező): ha van ilyened, az E-szériás része hozzáadható a könyvtárhoz: a rajzok újabb változatai, a
+  faceliftes modellek, buszábrák, videók, valamint az E67, az E72 és az E84. A WDS-ből semmi nem vész el, a változatok között válthatsz.
+- **Alvázszám** (ISTA-val): írd be mind a 17 jegyet vagy az utolsó hetet, és az app megkeresi az E-szériás autót, és beállítja a szűrőt.
+- **Extrák** (ISTA-val): add meg az autó extráit, és az app megjelöli, ami más felszereltséghez való. Azt is meg tudod nyitni, például
+  utólagos beépítéshez.
+- **Másik gépen is**: a teljes könyvtár egyetlen fájlként átvihető a diag laptopra, WDS és ISTA nélkül.
 - Lapok, vissza és előre, nagyítás görgővel (a mértéke látszik), keresés a rajzon belül.
 - **Nyomtatás**: a teljes rajz, csak a felnagyított rész, vagy nagyban, legfeljebb 4 vagy 9 összeilleszthető lapra.
 - **Jelmagyarázat** a rajz mellett: mit jelentenek a rajzjelek (a saját WDS-edből) és a vezetékszínek kódjai.
@@ -84,6 +90,7 @@ A rajzok és leírások szövege egyelőre angol.
 
 - Windows 10 vagy 11, 64 bites.
 - Saját BMW WDS. A v12.0 (09/2007) és a v15.0 (03/2009) lett kipróbálva.
+- Nem kötelező: saját BMW ISTA, angollal. A 4.59.40 lett kipróbálva. Az app csak olvassa, és kb. 0,5 GB-tal lesz nagyobb a könyvtár.
 
 ## Letöltés és használat
 
@@ -91,10 +98,13 @@ A rajzok és leírások szövege egyelőre angol.
    indítsd el, és kattints a **WDS beolvasása** gombra.
 2. Az app megkeresi a WDS-t a meghajtókon, vagy válaszd ki a mappáját (azt, amelyikben a `release` mappa van).
 3. A beolvasás géptől függően egy-két perc. A két kiadás együtt kb. 850 MB helyet foglal. A WDS-mappákat az app csak olvassa.
-4. Válassz autót.
+4. Ha van BMW ISTA-d, a **Beállításokban** a WDS alatt adhatod hozzá.
+5. Válassz autót.
 
 A könyvtár egyetlen fájl: `C:\ProgramData\BimmerDock\Wiring\wds.wdslib`. Az app frissítése után is megmarad, és a
-WDS-mappák már nem kellenek hozzá. Átmásolhatod egy másik gépre is, ott a *Beállítások → Másik könyvtár megnyitása* gombbal nyitható meg.
+WDS-mappák már nem kellenek hozzá. Ha egy másik gépen is kell,
+például a diag laptopon, itt a *Beállítások → Mentés fájlba*, ott a *Betöltés fájlból* gombot használd. Azon a gépen nem kell se
+WDS, se ISTA, és betöltés után a fájl is törölhető.
 
 > A **Windows SmartScreen** az első indításkor figyelmeztethet, mert az exe nincs digitálisan aláírva. *További információ* →
 > *Futtatás mindenképpen*.
@@ -154,6 +164,8 @@ saját felelősségre történik: a rajzok olyan régiek, mint a WDS, ezért mé
 
 ## Változások
 
+- **0.4.0**: a BMW ISTA E-szériás része is a könyvtárban; keresés alvázszámra; buszábrák; jelzi, ami más felszereltséghez
+  való; a könyvtár egyetlen fájlként átvihető másik gépre
 - **0.3.0**: a vezetékek a saját színükkel látszanak; vezeték követése a rajzon és a többi rajzra
 - **0.2.0**: az első kiadás. Jelmagyarázat, a látható rész vagy több lapos nyomtatás, a lista elrejtése, minden mappa
   bezárása, beépített súgó; a rajz szélén lévő feliratok már nem vágódnak le

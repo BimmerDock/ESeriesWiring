@@ -89,8 +89,8 @@ static partial class Strings
         ("Help.Tabs", "Tabs", "Lapok"),
         ("Help.Tabs.Text", "With Ctrl+click or the middle button a diagram opens in a new tab.", "Ctrl+kattintásra vagy a középső gombbal új lapon nyílik meg a rajz."),
         ("Help.Library", "Your library", "A könyvtárad"),
-        ("Help.Library.Text", "Everything read in is in one file, separate from the app, so it stays when you update the app. You can copy it to another PC, see Settings.",
-            "Minden, amit beolvastál, egyetlen fájlban van, külön az apptól, ezért frissítéskor megmarad. Másik gépre is átmásolhatod, lásd a Beállításokat."),
+        ("Help.Library.Text", "Everything read in is in one file, separate from the app, so it stays when you update the app. For another PC, e.g. the laptop at the car: Settings → Save to a file, take the file there on a USB stick, and load it there in the settings. WDS and ISTA are not needed on that PC, and the file can be deleted after loading.",
+            "Minden, amit beolvastál, egyetlen fájlban van, külön az apptól, ezért frissítéskor megmarad. Másik gépre, pl. a diag laptopra: Beállítások → Mentés fájlba, vidd át a fájlt pendrive-on, és ott a Beállításokban töltsd be. Azon a gépen nem kell se WDS, se ISTA, és betöltés után a fájl is törölhető."),
 
         ("Help.Keys", "Keys", "Billentyűk"),
         ("Help.Keys.Header", "KEYS", "BILLENTYŰK"),

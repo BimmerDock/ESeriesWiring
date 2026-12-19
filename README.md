@@ -52,6 +52,12 @@ and from then on shows it without any of these, fast and searchable.
 - **Wires in their own colours**, with their stripes, where the diagram tells the colour. It can be turned off with a button, and
   for every start in Settings. The colour is also shown below the label (BR/SW…), and in words when you point at it.
 - **Filter** by engine, month of production and steering side. It only hides what is certainly for another car.
+- **BMW ISTA too** (optional): if you have one, its E-series part can be added to the library: newer versions of the diagrams,
+  the facelift models, bus diagrams, films, and the E67, E72 and E84. Nothing of WDS is lost, you can switch between the versions.
+- **Chassis number** (with ISTA): type all 17 characters or the last seven, and the app finds the E-series car and sets the filter.
+- **Optional equipment** (with ISTA): enter the options of your car, and the app marks what is for other equipment. You can still
+  open all of it, for a retrofit for example.
+- **On another PC too**: the whole library goes to the laptop at the car as one file, without WDS or ISTA.
 - Tabs, back and forward, mouse wheel zoom (with its percentage), find in the diagram.
 - **Printing**: the whole diagram, only the part you have zoomed in on, or enlarged on up to 4 or 9 pages to put together.
 - **Legend** beside the diagram: what the symbols (from your WDS) and the wire colour codes mean.
@@ -82,6 +88,7 @@ The texts of the diagrams and descriptions are in English for now.
 
 - Windows 10 or 11, 64-bit.
 - Your own BMW WDS. Tried with v12.0 (09/2007) and v15.0 (03/2009).
+- Optional: your own BMW ISTA with English. Tried with 4.59.40. It is only read, and makes the library about 0.5 GB larger.
 
 ## Download and usage
 
@@ -89,10 +96,13 @@ The texts of the diagrams and descriptions are in English for now.
    start it and click **Read in the WDS**.
 2. The app looks for WDS on your drives, or choose its folder (the one that contains `release`).
 3. Reading in takes a minute or two, depending on the PC. Both editions together need about 850 MB. The WDS folders are only read.
-4. Choose a car.
+4. If you have a BMW ISTA, add it in **Settings** below the WDS.
+5. Choose a car.
 
 The library is a single file: `C:\ProgramData\BimmerDock\Wiring\wds.wdslib`. It stays when you update the app, and the
-WDS folders are not needed any more. You can copy it to another PC and open it there with *Settings → Open another library*.
+WDS folders are not needed any more. For another PC, such as the laptop at the car, use
+*Settings → Save to a file* here and *Load from a file* there: neither WDS nor ISTA is needed on that PC, and the file can be
+deleted after loading.
 
 > **Windows SmartScreen** may warn you on the first start because the exe is not code-signed. Click *More info* → *Run anyway*.
 
@@ -150,6 +160,8 @@ warranty of any kind.
 
 ## Changelog
 
+- **0.4.0**: the E-series part of BMW ISTA in the library; search by chassis number; bus diagrams; marks what is for other
+  optional equipment; taking the library to another PC as one file
 - **0.3.0**: wires in their own colours; following a wire in the diagram and into the other diagrams
 - **0.2.0**: first release. Legend, printing the visible part or on several pages, hiding the list, closing all folders,
   built-in help; names at the edge of a diagram are not cut off any more
