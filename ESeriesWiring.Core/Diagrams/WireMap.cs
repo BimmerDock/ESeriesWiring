@@ -143,6 +143,8 @@ public sealed partial class WireMap
         this.diagram = diagram;
         unit = LetterHeight(diagram);
         pieces = new(ColourPieces);
+        if (diagram.IsBusDiagram)
+            return;
         ReadTexts();
         ReadShapes();
         if (lines.Count == 0)

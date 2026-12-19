@@ -2,10 +2,22 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using ESeriesWiring.Core.Ista;
 using ESeriesWiring.Core.Library;
+using ESeriesWiring.Core.Vehicles;
 using ESeriesWiring.Core.Wds;
 using ESeriesWiring.Localization;
+using ESeriesWiring.Services;
 
 namespace ESeriesWiring.ViewModels;
+
+/// <summary>What the car must have for a document.</summary>
+/// <param name="IsForOther">The car of the user does not have it, as far as they have told the app. The document can be opened all the same.</param>
+public sealed record NeedNote(string Text, string Tip, bool IsForOther)
+{
+    /// <summary>For the lists, where a long text is cut.</summary>
+    public string FullTip => Text + "\n\n" + Tip;
+
+    public override string ToString() => Text;
+}
 
 /// <summary>Names, icons and pictures that several pages show in the same way.</summary>
 static class Labels
@@ -80,6 +92,47 @@ static class Labels
             || name.Replace('_', '*').Equals(parent.Code, StringComparison.OrdinalIgnoreCase)))
             name = Kind(node.Kind);
         return (name, split.Condition);
+    }
+
+    /// <summary>What a car must have for a document, as a note; null when every car will do.</summary>
+    public static NeedNote? NoteOf(CarCatalog? car, WdsNode node, VehicleFilter filter)
+    {
+        if (car?.NeedOf(node, filter) is not { } need)
+            return null;
+        bool? met = CarCatalog.IsMet(need, filter);
+        return met == true ? null : new NeedNote(Loc.T(met == false ? "Doc.Need.Other" : "Doc.Need", TextOf(need)), Loc.T(met == false ? "Doc.Need.Other.Tip" : "Doc.Need.Tip"), met == false);
+    }
+
+    /// <summary>"Xenon light (522) + without Voice control (SES)"</summary>
+    static string TextOf(Need need)
+    {
+        // "(A + B) / (A + C)" is shorter as "A + (B / C)"
+        if (need is Need.Any either && either.Parts.All(p => p is Need.All) && either.Parts.Cast<Need.All>().Select(p => p.Parts.Select(q => q.ToString())).Aggregate((a, b) => a.Intersect(b)).ToHashSet() is { Count: > 0 } common)
+        {
+            var same = ((Need.All)either.Parts[0]).Parts.Where(p => common.Contains(p.ToString()!));
+            var rest = Need.AnyOf(either.Parts.Cast<Need.All>().Select(p => Need.AllOf(p.Parts.Where(q => !common.Contains(q.ToString()!)))));
+            return TextOf(Need.AllOf(same.Append(rest)));
+        }
+        var parts = need switch { Need.All all => all.Parts, Need.Any any => any.Parts, _ => [need] };
+        // "Instrument panel (IKE, IKI)": several control units for the same purpose
+        var texts = parts.OfType<Need.One>().GroupBy(o => (o.Kind, o.Without, Name: NameOf(o))).Select(g =>
+        {
+            string codes = string.Join(", ", g.Select(o => o.Code.ToUpperInvariant()));
+            string text = g.Key.Kind == NeedKind.Other ? g.Key.Name : g.Key.Name.Equals(codes, StringComparison.OrdinalIgnoreCase) ? codes : $"{g.Key.Name} ({codes})";
+            return g.Key.Without ? Loc.T("Doc.Need.Without", text) : text;
+        }).ToList();
+        texts.AddRange(parts.Where(p => p is not Need.One).Select(p => TextOf(p) is var inner && inner.Contains(p is Need.All ? " + " : " / ") ? $"({inner})" : inner));
+        return string.Join(need is Need.All ? " + " : " / ", texts);
+    }
+
+    /// <summary>ISTA puts some things as a question for the mechanic: "Telephone connection for Siemens S10 available?"</summary>
+    static string NameOf(Need.One one)
+    {
+        string name = LibraryService.Library?.NameOf(one.Kind, one.Code) ?? one.Code;
+        // "Stability controlDSC5": the code is added anyway
+        if (one.Kind == NeedKind.ControlUnit && name.Length > one.Code.Length && name.EndsWith(one.Code, StringComparison.OrdinalIgnoreCase))
+            return name[..^one.Code.Length].TrimEnd(' ', '-', ',');
+        return one.Kind != NeedKind.Other ? name : name.TrimEnd('?', ' ') is var text && text.EndsWith(" available", StringComparison.Ordinal) ? text[..^10] : text.Replace("Does the vehicle have a ", "");
     }
 
     /// <summary>Null when the data is no picture.</summary>

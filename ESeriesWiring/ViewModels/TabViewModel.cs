@@ -53,6 +53,9 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
 
     public string KindText => Node == null ? "" : Labels.Kind(Node.Kind);
 
+    /// <summary>What the car must have for the document, or null.</summary>
+    public NeedNote? Need { get; private set; }
+
     /// <summary>The folders above the document.</summary>
     public string Place { get; private set; } = "";
 
@@ -149,8 +152,10 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
             : new WireViewModel(Workspace.Car, Workspace.Filter, Node.DocKey, Diagram, selected);
 
     /// <summary>For another filter, edition or language.</summary>
-    public void RefreshWire()
+    public void RefreshForFilter()
     {
+        Need = Node == null ? null : Labels.NoteOf(Workspace.Car, Node, Workspace.Filter);
+        OnPropertyChanged(nameof(Need));
         if (wire != null && wire.Diagram == Diagram)
             SelectWire(wire.Wire);
     }
@@ -194,6 +199,7 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
         // Inside a component folder the entry says "Pin assignment": as a title it needs the component too
         if (parent?.Code != null && Title == Labels.Kind(node.Kind))
             Title = $"{parent.Code} – {Title}";
+        Need = Labels.NoteOf(Workspace.Car, node, Workspace.Filter);
         Place = Workspace.Car == null ? "" : string.Join(" › ", Workspace.Car.PathTo(node).Select(n => n.Name));
 
         var contents = allVersions.GroupBy(v => v.ContentId).Select(g => g.ToList()).ToList();
@@ -206,7 +212,7 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
             : contents.Count > 1 ? Loc.T("Doc.Comparing")
             : allVersions.Count == 1 ? Loc.T("Doc.Only", In(allVersions[0].Edition))
             : Loc.T("Doc.Same", string.Join(" = ", allVersions.Select(v => Labels.Edition(v.Edition))));
-        foreach (string name in new[] { nameof(IsChanged), nameof(Node), nameof(Title), nameof(Detail), nameof(Glyph), nameof(KindText), nameof(Place), nameof(CanGoBack), nameof(CanGoForward), nameof(Versions), nameof(HasVersions), nameof(VersionText), nameof(VersionTip), nameof(IsOldOnly) })
+        foreach (string name in new[] { nameof(IsChanged), nameof(Node), nameof(Title), nameof(Detail), nameof(Need), nameof(Glyph), nameof(KindText), nameof(Place), nameof(CanGoBack), nameof(CanGoForward), nameof(Versions), nameof(HasVersions), nameof(VersionText), nameof(VersionTip), nameof(IsOldOnly) })
             OnPropertyChanged(name);
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
     }

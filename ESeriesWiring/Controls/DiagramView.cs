@@ -194,7 +194,7 @@ public sealed class DiagramView : ZoomView
         var map = WireMap.Of(Diagram);
         if (map.WireAt(p.X, p.Y, Math.Max(map.Unit * 0.4, 6 / Zoom)) is { } wire)
             return wire;
-        return spots.LastOrDefault(s => s.Code == null && s.Bounds.Contains(p) && WireColours.Parse(s.Text) != null) is { } label
+        return spots.LastOrDefault(s => s.Code == null && !Diagram.IsBusDiagram && s.Bounds.Contains(p) && WireColours.Parse(s.Text) != null) is { } label
             ? map.WireAt(label.Bounds.Left, label.Bounds.Top + label.Bounds.Height / 2, map.Unit * 1.5) : null;
     }
 
@@ -252,7 +252,7 @@ public sealed class DiagramView : ZoomView
             return;
         // Wire labels are abbreviations of German colour names: say what they mean
         tip.IsOpen = false;
-        if (spot is { Code: null } && WireColours.Parse(spot.Text) is { } colours)
+        if (spot is { Code: null } && Diagram is { IsBusDiagram: false } && WireColours.Parse(spot.Text) is { } colours)
         {
             tip.Content = $"{spot.Text}: " + string.Join(" / ", colours.Select(c => Loc.T("Wire." + c.Code)));
             tip.IsOpen = true;

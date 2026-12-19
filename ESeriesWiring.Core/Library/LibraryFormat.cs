@@ -56,6 +56,26 @@ static class LibraryFormat
         ALTER TABLE entry ADD COLUMN fit INTEGER NOT NULL DEFAULT 0;
         """;
 
+    /// <summary>
+    /// The chassis numbers of ISTA: the last seven characters of the first and the last car of each range. Made anew with
+    /// each ISTA, and not there without one.
+    /// </summary>
+    public const string Vins = """
+        DROP TABLE IF EXISTS vin;
+        DROP TABLE IF EXISTS vin_type;
+        CREATE TABLE vin_type (id INTEGER PRIMARY KEY, code TEXT NOT NULL, vin TEXT NOT NULL, gearbox TEXT NOT NULL, chassis TEXT NOT NULL, engine TEXT NOT NULL,
+            steering INTEGER NOT NULL, name TEXT NOT NULL);
+        CREATE TABLE vin (first TEXT NOT NULL PRIMARY KEY, last TEXT NOT NULL, type INTEGER NOT NULL, month INTEGER NOT NULL) WITHOUT ROWID;
+        """;
+
+    /// <summary>Like <see cref="Vins"/>: what the options and control units in the fits are called, and what each type could be ordered with.</summary>
+    public const string Equipment = """
+        DROP TABLE IF EXISTS equipment;
+        DROP TABLE IF EXISTS type_option;
+        CREATE TABLE equipment (kind INTEGER NOT NULL, code TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (kind, code)) WITHOUT ROWID;
+        CREATE TABLE type_option (type TEXT NOT NULL PRIMARY KEY, month INTEGER NOT NULL, codes TEXT NOT NULL) WITHOUT ROWID;
+        """;
+
     public static SqliteConnection Open(string path, SqliteOpenMode mode, bool pooled = true)
     {
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = mode, Pooling = pooled }.ToString());

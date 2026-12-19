@@ -44,6 +44,46 @@ public class VehicleTests
         Assert.Equal(["M57", "N52"], LeafCondition.EnginesIn("X (M57/TU2TOP engine or N52 engine) (S10)"));
 
     [Theory]
+    [InlineData("S522")]
+    [InlineData("!S522")]
+    [InlineData("&(!S522,|(Ccicmr,Ccicr))")]
+    [InlineData("|(&(Cses,S677),Eahm3p)")]
+    public void A_need_survives_being_stored(string text) => Assert.Equal(text, Need.Parse(text).ToString());
+
+    [Fact]
+    public void Needs_are_simplified()
+    {
+        Need a = Need.Parse("S522"), not = Need.Parse("!S522"), b = Need.Parse("S536");
+        Assert.Equal("&(S522,S536)", Need.AllOf([b, a, Need.None, a]).ToString());
+        Assert.Same(Need.Impossible, Need.AllOf([a, b, Need.Impossible]));
+        Assert.Same(Need.Impossible, Need.AllOf([a, b, not]));
+        Assert.Same(Need.None, Need.AnyOf([a, b, not]));
+        Assert.Same(Need.None, Need.AllOf([]));
+        Assert.Same(Need.Impossible, Need.AnyOf([]));
+        // With xenon light, or with xenon light and a heater
+        Assert.Equal("S522", Need.AnyOf([a, Need.AllOf([a, b])]).ToString());
+        foreach (string damaged in new[] { "", "!", "X1", "S", "S522)" })
+            Assert.Throws<FormatException>(() => Need.Parse(damaged));
+    }
+
+    [Theory]
+    [InlineData("522", false, null)]
+    [InlineData("536", null, null)]
+    [InlineData("", false, false)]
+    public void A_need_is_met_or_not_or_unknown(string equipment, bool? halogen, bool? heater)
+    {
+        var has = OptionCodes.Parse(equipment);
+        // The control units are never known; of the equipment in the middle case only that there is a heater
+        bool? Ask(Need.One n) => n.Kind != NeedKind.Option || equipment == "536" && n.Code != "536" ? null : has.Contains(n.Code);
+        Assert.Equal(equipment.Length == 0 ? true : halogen, Need.Parse("!S522").Evaluate(Ask));
+        Assert.Equal(equipment == "522" ? false : heater, Need.Parse("&(S536,|(Cihka,Cihkr))").Evaluate(Ask));
+    }
+
+    [Fact]
+    public void Option_codes_are_read_the_way_others_write_them() =>
+        Assert.Equal(["205", "522", "6FL", "609", "XE3"], OptionCodes.Parse("S205A, $522; 6fl 0609 and the XE3, 522 pcs 12345"));
+
+    [Theory]
     [InlineData("Fuel pump (N52 engine) (as of 2005_09)", "Fuel pump", "N52 engine · as of 09/2005")]
     [InlineData("Fuel pump", "Fuel pump", "")]
     [InlineData("Pump (EKP) relay", "Pump (EKP) relay", "")]

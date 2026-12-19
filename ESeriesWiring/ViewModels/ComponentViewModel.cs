@@ -9,7 +9,7 @@ using ESeriesWiring.Services;
 namespace ESeriesWiring.ViewModels;
 
 /// <summary>A document in the details of a component.</summary>
-public sealed record ComponentLink(WdsNode Node, string Name, string Detail)
+public sealed record ComponentLink(WdsNode Node, string Name, string Detail, NeedNote? Need)
 {
     public string Glyph => Labels.Glyph(Node);
 
@@ -36,16 +36,18 @@ public sealed class ComponentViewModel : ObservableObject
         documents = car.DocumentsOf(code, filter);
         if (documents.Count == 0)
             documents = car.DocumentsOf(code, new VehicleFilter());
+        // What is for other equipment comes last: the pictures are the first ones
+        documents = documents.OrderBy(n => car.IsForOther(n, filter)).ToList();
         Documents = documents.Where(n => n.Kind != DocKind.Diagram).OrderBy(n => DocKinds.Order.ToList().IndexOf(n.Kind)).Select(n =>
         {
             var split = LeafName.Split(n.Name);
             string label = Labels.Kind(n.Kind);
-            return new ComponentLink(n, label, split.Name.Equals(code, StringComparison.OrdinalIgnoreCase) ? split.Condition : string.Join(" · ", new[] { split.Name, split.Condition }.Where(t => t.Length > 0)));
+            return new ComponentLink(n, label, split.Name.Equals(code, StringComparison.OrdinalIgnoreCase) ? split.Condition : string.Join(" · ", new[] { split.Name, split.Condition }.Where(t => t.Length > 0)), Labels.NoteOf(car, n, filter));
         }).ToList();
-        Diagrams = car.DiagramsWith(code, filter).Concat(documents.Where(n => n.Kind == DocKind.Diagram)).DistinctBy(n => n.DocKey).Select(n =>
+        Diagrams = car.DiagramsWith(code, filter).Concat(documents.Where(n => n.Kind == DocKind.Diagram)).DistinctBy(n => n.DocKey).OrderBy(n => car.IsForOther(n, filter)).Select(n =>
         {
             var split = LeafName.Split(n.Name);
-            return new ComponentLink(n, split.Name, split.Condition);
+            return new ComponentLink(n, split.Name, split.Condition, Labels.NoteOf(car, n, filter));
         }).ToList();
         _ = LoadPicturesAsync();
     }

@@ -158,7 +158,7 @@
         <DockPanel Margin="32,24,0,0" Visibility="{Binding HasLibrary, Converter={StaticResource BoolToVisibility}}">
             <TextBlock DockPanel.Dock="Top" Style="{StaticResource PageTitleStyle}" Text="{l:T Cars.Title}"/>
             <c:SearchBox x:Name="Search" DockPanel.Dock="Top" Margin="0,16,32,18" Width="620" HorizontalAlignment="Left"
-                         Text="{Binding Query}" Placeholder="{l:T Cars.Search}"/>
+                         Text="{Binding Query}" Placeholder="{Binding SearchHint}" Submitted="OnSubmitted"/>
 
             <Grid>
                 <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" SizeChanged="OnSizeChanged" Visibility="{Binding IsSearching, Converter={StaticResource InverseBoolToVisibility}}">
@@ -185,6 +185,31 @@
                 </ScrollViewer>
 
                 <DockPanel Visibility="{Binding IsSearching, Converter={StaticResource BoolToVisibility}}">
+                    <!-- The car of a chassis number -->
+                    <Border DockPanel.Dock="Top" Style="{StaticResource CardStyle}" Padding="0" Margin="0,0,32,16" MaxWidth="760" HorizontalAlignment="Left"
+                            Visibility="{Binding Vin, Converter={StaticResource NullToVisibility}}" DataContext="{Binding Vin}">
+                        <Grid MinHeight="88">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Width="165" CornerRadius="7,0,0,7" Visibility="{Binding Picture, Converter={StaticResource NullToVisibility}}">
+                                <Border.Background>
+                                    <ImageBrush ImageSource="{Binding Picture}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                </Border.Background>
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="18,14" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Text}" Style="{StaticResource SecondaryTextStyle}" Margin="0,3,0,0"/>
+                                <TextBlock Text="{Binding Note}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                           Visibility="{Binding Note, Converter={StaticResource NullToVisibility}}"/>
+                            </StackPanel>
+                            <Button Grid.Column="2" Style="{DynamicResource AccentButtonStyle}" Content="{l:T Cars.Vin.Open}" Padding="18,8" Margin="0,0,18,0" VerticalAlignment="Center"
+                                    Visibility="{Binding CanOpen, Converter={StaticResource BoolToVisibility}}"
+                                    Command="{Binding DataContext.OpenVinCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                        </Grid>
+                    </Border>
                     <TextBlock DockPanel.Dock="Top" Style="{StaticResource SectionHeaderStyle}" Margin="2,0,0,10" Text="{Binding HitsText}"/>
                     <ItemsControl ItemsSource="{Binding Hits}" ItemTemplate="{StaticResource HitTemplate}" VirtualizingPanel.IsVirtualizing="True"
                                   VirtualizingPanel.ScrollUnit="Pixel">

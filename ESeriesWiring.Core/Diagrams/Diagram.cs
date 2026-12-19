@@ -14,6 +14,12 @@ public sealed class Diagram
 
     public double Height { get; init; }
 
+    /// <summary>
+    /// An overview of the control units and the buses between them. Its lines are no wires, and its labels no colours:
+    /// "GR" is the cruise control, not grey.
+    /// </summary>
+    public bool IsBusDiagram { get; init; }
+
     public List<DiagramShape> Shapes { get; } = [];
 
     public List<DiagramText> Texts { get; } = [];

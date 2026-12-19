@@ -4,6 +4,7 @@ using System.Text;
 using System.Xml;
 using ESeriesWiring.Core.Documents;
 using ESeriesWiring.Core.Ista;
+using ESeriesWiring.Core.Vehicles;
 using ESeriesWiring.Core.Wds;
 
 namespace ESeriesWiring.Core.Library;
@@ -21,7 +22,7 @@ public static partial class LibraryBuilder
             string name = NameOf(source);
             Report(name, BuildPhase.Models, 0, 1);
             StartEdition(IstaSource.Edition, source.Version, "ISTA", source.Date, "en");
-            Execute("DELETE FROM fit; DELETE FROM document_fit; DELETE FROM video;");
+            Execute("DELETE FROM fit; DELETE FROM document_fit; DELETE FROM video;" + LibraryFormat.Vins + LibraryFormat.Equipment);
 
             var index = IstaIndex.Read(source, IstaModels.All.SelectMany(m => m.Chassis).ToHashSet(), cancel);
             var wdsTrees = ReadWdsDocuments();
@@ -36,7 +37,10 @@ public static partial class LibraryBuilder
             }
             var placed = trees.Values.SelectMany(t => t.Descendants()).Where(n => n.IsDocument).Select(n => n.DocKey!).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var group in IstaModels.Groups.Where(g => trees.ContainsKey(g.Code)))
+            {
                 index.AddUnplaced(trees[group.Code], group, placed);
+                index.AddBusDiagrams(trees[group.Code], group);
+            }
 
             var wanted = trees.Values.SelectMany(t => t.Descendants()).Where(n => n.IsDocument).Select(n => n.DocKey!)
                 .Concat(wdsTrees.Values.SelectMany(d => d)).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -91,10 +95,12 @@ public static partial class LibraryBuilder
                 var named = tree.Descendants().Where(n => n.IsDocument).SelectMany(n => codes.GetValueOrDefault(n.DocKey!) ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 IstaIndex.RemoveUnused(tree, named);
             }
-            StoreIndex(index, trees, found);
+            StoreEquipment(source, index, StoreIndex(index, trees, found));
+            StoreVins(source);
         }
 
-        void StoreIndex(IstaIndex index, Dictionary<string, WdsNode> trees, HashSet<string> found)
+        /// <returns>The numbers of the fits that are in the library.</returns>
+        IReadOnlyCollection<int> StoreIndex(IstaIndex index, Dictionary<string, WdsNode> trees, HashSet<string> found)
         {
             using (var insert = Command("INSERT INTO tree VALUES ($code, $edition, $data)", "$code", "$edition", "$data"))
             {
@@ -108,15 +114,53 @@ public static partial class LibraryBuilder
                 foreach (var m in IstaModels.All.Where(m => trees.ContainsKey(m.Tree)))
                     Run(insert, m.Code, IstaSource.Edition, position++, m.Tree, m.Series, string.Join(' ', m.Chassis), m.From, m.To);
             }
+            // The index has the rules of many pages that are not for these cars at all
+            var used = trees.Values.SelectMany(t => t.Descendants()).Select(n => n.Fit).Concat(index.Documents.Where(d => found.Contains(d.Key)).Select(d => d.Fit)).ToHashSet();
             using (var insert = Command("INSERT INTO fit VALUES ($id, $data)", "$id", "$data"))
             {
-                for (int i = 0; i < index.Fits.Count; i++)
-                    Run(insert, i + 1, index.Fits[i].Write());
+                foreach (int fit in used.Where(f => f > 0).Order())
+                    Run(insert, fit, index.Fits[fit - 1].Write());
             }
             using (var insert = Command("INSERT INTO document_fit VALUES ($doc, $fit)", "$doc", "$fit"))
             {
                 foreach (var document in index.Documents.Where(d => d.Fit > 0 && found.Contains(d.Key)))
                     Run(insert, document.Key, document.Fit);
+            }
+            return used;
+        }
+
+        void StoreVins(IstaSource source)
+        {
+            var types = new Dictionary<IstaVins.CarType, int>();
+            using var insertType = Command("INSERT INTO vin_type VALUES ($id, $code, $vin, $gearbox, $chassis, $engine, $steering, $name)",
+                "$id", "$code", "$vin", "$gearbox", "$chassis", "$engine", "$steering", "$name");
+            using var insert = Command("INSERT INTO vin VALUES ($first, $last, $type, $month)", "$first", "$last", "$type", "$month");
+            foreach (var range in IstaVins.Read(source, cancel))
+            {
+                if (!types.TryGetValue(range.Type, out int type))
+                {
+                    types[range.Type] = type = types.Count + 1;
+                    var t = range.Type;
+                    Run(insertType, type, t.Code, t.Vin, t.Gearbox, t.Chassis, t.Engine, (int)t.Steering, t.Name);
+                }
+                Run(insert, range.First, range.Last, type, range.Month);
+            }
+        }
+
+        void StoreEquipment(IstaSource source, IstaIndex index, IReadOnlyCollection<int> used)
+        {
+            var named = used.Where(f => f > 0).SelectMany(f => index.Fits[f - 1].Entries).Select(e => e.Need).OfType<Need>().Distinct().SelectMany(n => n.Flatten()).Select(o => (o.Kind, o.Code)).ToHashSet();
+            using (var insert = Command("INSERT INTO equipment VALUES ($kind, $code, $name)", "$kind", "$code", "$name"))
+            {
+                foreach (var thing in named)
+                    Run(insert, (int)thing.Kind, thing.Code, index.Equipment.Names[thing]);
+            }
+            // Only the options that some document asks for: the others make no difference
+            var options = named.Where(n => n.Kind == NeedKind.Option).Select(n => n.Code).ToHashSet();
+            using (var insert = Command("INSERT INTO type_option VALUES ($type, $month, $codes)", "$type", "$month", "$codes"))
+            {
+                foreach (var (type, list) in index.Equipment.ReadTypes(source, cancel))
+                    Run(insert, type, list.From, string.Join(' ', list.Codes.Where(options.Contains).Order(StringComparer.Ordinal)));
             }
         }
 

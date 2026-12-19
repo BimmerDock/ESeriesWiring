@@ -23,7 +23,16 @@ public sealed record VehicleFilter
 
     public Steering Steering { get; init; }
 
-    public bool IsEmpty => Chassis.Count == 0 && Engine == null && BuildMonth == null && Steering == Steering.Unknown;
+    /// <summary>BMW's code of the type (PG21), from the chassis number: it tells what the car could be ordered with.</summary>
+    public string? Type { get; init; }
+
+    /// <summary>The codes of the optional equipment the car has; null when the user has not told. It hides nothing.</summary>
+    public IReadOnlySet<string>? Equipment { get; init; }
+
+    /// <summary>Show what needs equipment that the type was never sold with too.</summary>
+    public bool ShowUnavailable { get; init; }
+
+    public bool IsEmpty => Chassis.Count == 0 && Engine == null && BuildMonth == null && Steering == Steering.Unknown && Type == null;
 }
 
 /// <summary>The BMW engine families of the cars in WDS.</summary>

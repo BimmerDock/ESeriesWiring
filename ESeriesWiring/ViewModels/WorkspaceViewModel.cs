@@ -48,9 +48,27 @@ public sealed record ChassisChoice(string? Chassis)
     public override string ToString() => Text;
 }
 
+/// <summary>An option in the list of the filter: ticked when the car has it.</summary>
+public sealed class EquipmentChoice(WorkspaceViewModel owner, string code, string name) : ObservableObject
+{
+    public string Code { get; } = code;
+
+    public string Name { get; } = name;
+
+    public bool IsSelected
+    {
+        get => owner.Filter.Equipment?.Contains(Code) == true;
+        set => owner.SetEquipment(Code, value);
+    }
+
+    public void Refresh() => OnPropertyChanged(nameof(IsSelected));
+
+    public override string ToString() => $"{Code} {Name}";
+}
+
 /// <summary>A line of the search results in the car.</summary>
 /// <param name="InText">The name does not have the words: they are somewhere in the drawing or text.</param>
-public sealed record SearchResult(WdsNode Node, string Name, string Detail, string Glyph, string Place, bool InText)
+public sealed record SearchResult(WdsNode Node, string Name, string Detail, string Glyph, string Place, bool InText, NeedNote? Need)
 {
     public string InTextNote => Loc.T(Node.Kind == DocKind.Diagram ? "Search.InDiagram" : "Search.InPage");
 
@@ -78,7 +96,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     CarCatalog? car;
     int? edition;
     VehicleFilter filter = new();
-    string buildMonthText = "";
+    string buildMonthText = "", equipmentText = "";
     string query = "";
     IReadOnlyList<SearchResult> results = [];
     CancellationTokenSource? searching;
@@ -170,6 +188,28 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     public string CarPeriod => car == null ? "" : Labels.Period(car.Model);
 
     public ImageSource? CarPicture { get; private set; }
+
+    /// <summary>Opens the model of a car and tells the filter everything the chassis number says.</summary>
+    public void OpenCar(LibraryModel model, VinCar vin)
+    {
+        OpenCar(model);
+        if (car?.Model != model)
+            return;
+        buildMonthText = $"{vin.BuildMonth:MM}/{vin.BuildMonth:yyyy}";
+        // What another car had does not count for this one
+        bool isSame = filter.Type == vin.Type && filter.BuildMonth == vin.BuildMonth;
+        if (!isSame)
+            equipmentText = "";
+        SetFilter(new VehicleFilter
+        {
+            Chassis = [vin.Chassis],
+            Engine = car.Engines.Contains(vin.Engine) ? vin.Engine : null,
+            BuildMonth = vin.BuildMonth,
+            Steering = vin.Steering,
+            Type = vin.Type,
+            Equipment = isSame ? filter.Equipment : null,
+        });
+    }
 
     public void OpenCar(LibraryModel model)
     {
@@ -267,7 +307,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         set
         {
             if (car != null && value != null && value.Chassis != OwnChassis)
-                SetFilter(filter with { Chassis = value.Chassis == null ? car.Model.Chassis : [value.Chassis] });
+                SetFilter(filter with { Chassis = value.Chassis == null ? car.Model.Chassis : [value.Chassis], Type = null });
         }
     }
 
@@ -278,7 +318,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         {
             // A list that is being exchanged sends null
             if (value != null && value.Engine != filter.Engine)
-                SetFilter(filter with { Engine = value.Engine });
+                SetFilter(filter with { Engine = value.Engine, Type = null });
         }
     }
 
@@ -302,20 +342,88 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     public bool SteeringAny
     {
         get => filter.Steering == Steering.Unknown;
-        set { if (value) SetFilter(filter with { Steering = Steering.Unknown }); }
+        set { if (value) SetSteering(Steering.Unknown); }
     }
 
     public bool SteeringLeft
     {
         get => filter.Steering == Steering.Left;
-        set { if (value) SetFilter(filter with { Steering = Steering.Left }); }
+        set { if (value) SetSteering(Steering.Left); }
     }
 
     public bool SteeringRight
     {
         get => filter.Steering == Steering.Right;
-        set { if (value) SetFilter(filter with { Steering = Steering.Right }); }
+        set { if (value) SetSteering(Steering.Right); }
     }
+
+    /// <summary>Another car than that of the chassis number.</summary>
+    void SetSteering(Steering steering)
+    {
+        if (steering != filter.Steering)
+            SetFilter(filter with { Steering = steering, Type = null });
+    }
+
+    // What the car could be ordered with is known from its type, what it really has only from the user
+
+    /// <summary>Some documents depend on the optional equipment, and the library knows it.</summary>
+    public bool HasOptions => car?.Options.Count > 0;
+
+    /// <summary>"205 522 609": the codes as they are in the order of the car.</summary>
+    public string EquipmentText
+    {
+        get => equipmentText;
+        set
+        {
+            if (!SetProperty(ref equipmentText, value))
+                return;
+            var codes = OptionCodes.Parse(value);
+            if (!codes.ToHashSet().SetEquals(filter.Equipment ?? new HashSet<string>()))
+                SetFilter(filter with { Equipment = codes.Count == 0 ? null : codes.ToHashSet() });
+        }
+    }
+
+    public void SetEquipment(string code, bool has)
+    {
+        var codes = OptionCodes.Parse(equipmentText).Where(c => c != code).ToList();
+        if (has)
+            codes.Add(code);
+        codes.Sort(StringComparer.Ordinal);
+        equipmentText = string.Join(' ', codes);
+        SetFilter(filter with { Equipment = codes.Count == 0 ? null : codes.ToHashSet() });
+    }
+
+    /// <summary>The options that make a difference in the diagrams of this car.</summary>
+    public IReadOnlyList<EquipmentChoice> EquipmentChoices { get; private set; } = [];
+
+    void UpdateEquipment()
+    {
+        var library = LibraryService.Library;
+        var codes = car == null || library == null ? [] : car.Options.Where(o => !library.IsUnavailable(o, filter)).ToHashSet();
+        if (!codes.SetEquals(EquipmentChoices.Select(c => c.Code)))
+        {
+            EquipmentChoices = codes.Select(c => new EquipmentChoice(this, c, library!.NameOf(NeedKind.Option, c))).OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            OnPropertyChanged(nameof(EquipmentChoices));
+            return;
+        }
+        foreach (var choice in EquipmentChoices)
+            choice.Refresh();
+    }
+
+    public bool KnowsOrderable => LibraryService.Library?.KnowsOptionsOf(filter) == true;
+
+    /// <summary>Hide what is for equipment this type was never sold with.</summary>
+    public bool OnlyOrderable
+    {
+        get => !filter.ShowUnavailable;
+        set => SetFilter(filter with { ShowUnavailable = !value });
+    }
+
+    public string OrderableText => Loc.T("Filter.Orderable", filter.Type ?? "");
+
+    /// <summary>Why nothing can be hidden by the type, when a chassis number told it.</summary>
+    public string? OrderableNote => filter.Type == null || KnowsOrderable || !HasOptions || LibraryService.Library is not { } library ? null
+        : library.OptionsOf(filter.Type) is { } options && filter.BuildMonth != null ? Loc.T("Filter.Orderable.Later", filter.Type, $"{options.From % 100:00}/{options.From / 100}") : Loc.T("Filter.Orderable.Unknown", filter.Type);
 
     public bool HasFilter => OwnChassis != null || filter.Engine != null || filter.BuildMonth != null || filter.Steering != Steering.Unknown;
 
@@ -323,7 +431,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     {
         get
         {
-            if (!HasFilter)
+            if (!HasFilter && filter.Equipment == null)
                 return Loc.T("Filter.None");
             var parts = new List<string>();
             if (OwnChassis is { } own)
@@ -334,6 +442,8 @@ public sealed partial class WorkspaceViewModel : PageViewModel
                 parts.Add($"{month:MM}/{month:yyyy}");
             if (filter.Steering != Steering.Unknown)
                 parts.Add(Loc.T(filter.Steering == Steering.Left ? "Filter.Left" : "Filter.Right"));
+            if (filter.Equipment != null)
+                parts.Add(Loc.T("Filter.Options.Count", filter.Equipment.Count));
             return string.Join(" · ", parts);
         }
     }
@@ -363,7 +473,8 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     void ClearFilter()
     {
         buildMonthText = "";
-        SetFilter(new VehicleFilter { Chassis = car?.Model.Chassis ?? [] });
+        // The equipment hides nothing, and is a lot to type again
+        SetFilter(new VehicleFilter { Chassis = car?.Model.Chassis ?? [], Equipment = filter.Equipment });
         OnFilterChanged(save: true);
     }
 
@@ -372,8 +483,13 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         var saved = AppSettings.Current.CarFilters.GetValueOrDefault(car!.Model.Code);
         var month = saved?.BuildMonth == null ? null : ParseMonth(saved.BuildMonth);
         buildMonthText = month == null ? "" : $"{month:MM}/{month:yyyy}";
+        var codes = saved?.Equipment is { Count: > 0 } list ? list.ToHashSet() : null;
+        equipmentText = codes == null ? "" : string.Join(' ', codes.Order(StringComparer.Ordinal));
         filter = new VehicleFilter
         {
+            Type = saved?.Type,
+            Equipment = codes,
+            ShowUnavailable = saved?.ShowUnavailable == true,
             Chassis = saved?.Chassis != null && car.Model.Chassis.Contains(saved.Chassis) ? [saved.Chassis] : car.Model.Chassis,
             Engine = saved?.Engine != null && car.Engines.Contains(saved.Engine) ? saved.Engine : null,
             BuildMonth = month,
@@ -383,12 +499,20 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
     void OnFilterChanged(bool save)
     {
-        foreach (string name in new[] { nameof(SelectedChassis), nameof(SelectedEngine), nameof(BuildMonthText), nameof(IsBuildMonthInvalid), nameof(SteeringAny), nameof(SteeringLeft), nameof(SteeringRight), nameof(HasFilter), nameof(FilterText) })
+        foreach (string name in new[] { nameof(SelectedChassis), nameof(SelectedEngine), nameof(BuildMonthText), nameof(IsBuildMonthInvalid), nameof(SteeringAny), nameof(SteeringLeft), nameof(SteeringRight), nameof(HasFilter), nameof(FilterText),
+            nameof(HasOptions), nameof(EquipmentText), nameof(KnowsOrderable), nameof(OnlyOrderable), nameof(OrderableText), nameof(OrderableNote) })
             OnPropertyChanged(name);
+        UpdateEquipment();
         if (!save || car == null)
             return;
-        if (HasFilter)
-            AppSettings.Current.CarFilters[car.Model.Code] = new CarFilterData { Chassis = OwnChassis, Engine = filter.Engine, BuildMonth = filter.BuildMonth?.ToString("yyyy-MM"), Steering = filter.Steering };
+        if (HasFilter || filter.Equipment != null)
+        {
+            AppSettings.Current.CarFilters[car.Model.Code] = new CarFilterData
+            {
+                Chassis = OwnChassis, Engine = filter.Engine, BuildMonth = filter.BuildMonth?.ToString("yyyy-MM"), Steering = filter.Steering,
+                Type = filter.Type, Equipment = filter.Equipment?.Order(StringComparer.Ordinal).ToList(), ShowUnavailable = filter.ShowUnavailable,
+            };
+        }
         else
             AppSettings.Current.CarFilters.Remove(car.Model.Code);
         AppSettings.Save();
@@ -406,10 +530,11 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         Roots.Clear();
         if (car == null)
             return;
+        var (current, limits) = (car, filter);
         var visible = new HashSet<WdsNode>();
         Mark(car.Root);
         foreach (var node in car.Root.Children.Where(visible.Contains))
-            Roots.Add(new TreeNodeViewModel(node, null, visible, tagOld: edition == null && car.Model.Editions.Count > 1));
+            Roots.Add(new TreeNodeViewModel(node, null, visible, tagOld: edition == null && car.Model.Editions.Count > 1, n => Labels.NoteOf(current, n, limits)));
         // The first level is always open when nothing else is: it only has three or four entries
         if (open.Count == 0 && Roots.FirstOrDefault() is { } first)
             first.IsExpanded = true;
@@ -535,7 +660,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
             string place = string.Join(" › ", current.PathTo(h.Node).TakeLast(2).Select(n => n.Name));
             if (h.Node.IsDocument)
                 place = $"{Labels.Kind(h.Node.Kind)} · {place}";
-            return new SearchResult(h.Node, name, detail, Labels.Glyph(h.Node), place, h.Kind == HitKind.Text);
+            return new SearchResult(h.Node, name, detail, Labels.Glyph(h.Node), place, h.Kind == HitKind.Text, Labels.NoteOf(current, h.Node, limits));
         }).ToList());
         if (!cancel.IsCancellationRequested)
             Results = found;
@@ -761,7 +886,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         if (car != null && component != null)
             Component = new ComponentViewModel(car, component.Code, filter);
         foreach (var tab in Tabs)
-            tab.RefreshWire();
+            tab.RefreshForFilter();
     }
 
     /// <summary>A code in a diagram or text was clicked; with Ctrl its first document opens in a new tab.</summary>
@@ -810,25 +935,35 @@ public sealed class TreeNodeViewModel : ObservableObject
 {
     readonly HashSet<WdsNode> visible;
     readonly bool tagOld;
+    readonly Func<WdsNode, NeedNote?> noteOf;
     IReadOnlyList<TreeNodeViewModel>? children;
     bool isExpanded, isSelected;
 
-    public TreeNodeViewModel(WdsNode node, TreeNodeViewModel? parent, HashSet<WdsNode> visible, bool tagOld)
+    public TreeNodeViewModel(WdsNode node, TreeNodeViewModel? parent, HashSet<WdsNode> visible, bool tagOld, Func<WdsNode, NeedNote?> noteOf)
     {
         this.visible = visible;
+        this.noteOf = noteOf;
         this.tagOld = tagOld;
         Node = node;
         (Name, Detail) = Labels.Entry(node, parent?.Node);
+        // What is true for the whole folder is not said again for what is in it
+        own = noteOf(node);
+        Need = own != null && own.Text == parent?.own?.Text ? null : own;
         // The tag says what only an older WDS has, or only ISTA
         int newest = LibraryService.Library?.Editions.FirstOrDefault(e => !e.IsIsta)?.Id ?? IstaSource.Edition;
         Tag = tagOld && node.Edition > 0 && node.Edition != newest && parent?.Tag == null ? Labels.Edition(node.Edition) : null;
     }
+
+    readonly NeedNote? own;
 
     public WdsNode Node { get; }
 
     public string Name { get; }
 
     public string Detail { get; }
+
+    /// <summary>What the car must have for it, or null.</summary>
+    public NeedNote? Need { get; }
 
     public string Glyph => Labels.Glyph(Node);
 
@@ -841,7 +976,7 @@ public sealed class TreeNodeViewModel : ObservableObject
     public string? TagTip => Tag == null ? null : Loc.T("Tree.Tag", Tag);
 
     public IReadOnlyList<TreeNodeViewModel> Children =>
-        children ??= Node.Children.Where(visible.Contains).Select(c => new TreeNodeViewModel(c, this, visible, tagOld)).ToList();
+        children ??= Node.Children.Where(visible.Contains).Select(c => new TreeNodeViewModel(c, this, visible, tagOld, noteOf)).ToList();
 
     public bool IsExpanded
     {

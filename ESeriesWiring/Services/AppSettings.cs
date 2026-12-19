@@ -35,6 +35,15 @@ public sealed class CarFilterData
     public string? BuildMonth { get; set; }
 
     public Steering Steering { get; set; }
+
+    /// <summary>The type (PG21) that a chassis number told.</summary>
+    public string? Type { get; set; }
+
+    /// <summary>The codes of the optional equipment, or null when the user has not told.</summary>
+    public List<string>? Equipment { get; set; }
+
+    /// <summary>Show what is for equipment this type was never sold with too.</summary>
+    public bool ShowUnavailable { get; set; }
 }
 
 /// <summary>

@@ -234,6 +234,161 @@ public sealed class IstaTests : IDisposable
     }
 
     [Fact]
+    public void The_bus_diagrams_have_a_folder_of_their_own()
+    {
+        wds.Build();
+        var library = Add(MakeIsta());
+        var car = Car(library, "e87");
+        WdsNode before = car.FindDocument("E87_03_2004")!, after = car.FindDocument("E87_03_2007")!;
+        Assert.Equal("Bus systems", car.ParentOf(before)!.Name);
+        Assert.Equal("Bus systems (E87) (as of 2004_03)", before.Name);
+        Assert.Equal("Bus systems (E87) (as of 2007_03)", after.Name);
+        Assert.False(car.Applies(before, E87 with { BuildMonth = new DateOnly(2009, 6, 1) }));
+        Assert.True(car.Applies(after, E87 with { BuildMonth = new DateOnly(2009, 6, 1) }));
+        Assert.Null(car.FindDocument("E87"));
+        Assert.Null(Car(library, "e84").FindDocument("E87_03_2004"));
+    }
+
+    [Fact]
+    public void A_bus_diagram_has_the_sizes_of_its_style_sheet()
+    {
+        var diagram = SvgDiagramReader.Read(BusDiagram);
+        Assert.True(diagram.IsBusDiagram);
+        Assert.Empty(WireMap.Of(diagram).Wires);
+        Assert.Empty(WireMap.Of(diagram).Pieces);
+        Assert.False(SvgDiagramReader.Read(MadeUpWds.Svg("A1", "GR")).IsBusDiagram);
+        // The name that only some cars have is hidden
+        Assert.Equal([("K-CAN", 42d), ("JBE", 40d), ("SHD", 40d)], diagram.Texts.Select(t => (t.Text, t.Size)));
+        Assert.Equal([(null, 10d), ("#FFFFFF", 5d), ("#FFFFFF", 5d)], diagram.Shapes.Select(s => (s.Fill, s.StrokeWidth)));
+    }
+
+    // ---- Chassis numbers -----------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("va1 0500", "VA10500")]
+    [InlineData("VAI-O5OO", "VA10500")]
+    [InlineData(" wbaAA1100VA10500 ", "WBAAA1100VA10500", false)]
+    [InlineData("WBAAA11000VA10500", "WBAAA11000VA10500")]
+    [InlineData("battery", null)]
+    [InlineData("A10500", null)]
+    [InlineData("", null)]
+    public void A_chassis_number_is_recognized(string text, string? number, bool isOne = true) => Assert.Equal(isOne ? number : null, Vin.Parse(text));
+
+    [Fact]
+    public void A_chassis_number_finds_the_car()
+    {
+        wds.Build();
+        Assert.False(WiringLibrary.Open(wds.LibraryFile).HasVins);
+        Assert.Null(WiringLibrary.Open(wds.LibraryFile).FindCar("VA10500"));
+
+        var library = Add(MakeIsta());
+        Assert.True(library.HasVins);
+        var car = new VinCar("AA11", "E87", "N52", Steering.Left, "130i", new DateOnly(2005, 3, 1), IsAutomatic: false);
+        foreach (string number in new[] { "VA10000", "VA10500", "VA10999", "WBAAA11000VA10500" })
+            Assert.Equal(car, library.FindCar(number));
+        Assert.Equal("e87", library.ModelOf(car)!.Code);
+        Assert.Equal(("AA12", true), (library.FindCar("VA11000")!.Type, library.FindCar("VA11000")!.IsAutomatic));
+        Assert.Equal("AA12", library.FindCar("WBAAA19000VA11000")!.Type);
+        Assert.Equal(("E84", (bool?)null), (library.FindCar("WBAAA14000VA20000")!.Chassis, library.FindCar("VA20000")!.IsAutomatic));
+        // Only in the list of the cars put together elsewhere
+        Assert.Equal(Steering.Right, library.FindCar("VK10001")!.Steering);
+
+        Assert.Null(library.FindCar("VA11001"));
+        Assert.Null(library.FindCar("0000000"));
+        // Later cars: one with a number of its own, one that ends like an E87
+        Assert.Null(library.FindCar("VF10500"));
+        Assert.Null(library.FindCar("WBAAA15000VA10500"));
+        // An E-series car the library has no diagrams for
+        Assert.Equal("E36", library.FindCar("0010500")!.Chassis);
+        Assert.Null(library.ModelOf(library.FindCar("0010500")!));
+    }
+
+    // ---- Equipment -----------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void A_fit_with_needs_survives_being_stored()
+    {
+        Need xenon = Need.Parse("S522"), heater = Need.Parse("&(Cihka,S536)");
+        var fit = new CarFit([new("E87", "N52", Steering.Left, 10, 20, xenon), new("E87", "N43", Steering.Left, 10, 20, heater), new("E87", "N43", Steering.Right, 10, 20, xenon), new("E87", "N20", Steering.Left, 10, 20)]);
+        var read = CarFit.Read(fit.Write());
+        Assert.Equal(fit.Entries.Select(e => (e.Engine, e.Steering, e.Need?.ToString())).Order(), read.Entries.Select(e => (e.Engine, e.Steering, e.Need?.ToString())).Order());
+        Assert.Equal("S522", read.NeedOf(E87 with { Engine = "N52" })!.ToString());
+        Assert.Equal("|(&(Cihka,S536),S522)", read.NeedOf(E87 with { Engine = "N43" })!.ToString());
+        // Some of the cars need nothing
+        Assert.Null(read.NeedOf(E87));
+        HashSet<string> noXenon = ["522"];
+        Assert.False(read.Applies(E87 with { Engine = "N52" }, noXenon));
+        Assert.True(read.Applies(E87 with { Engine = "N43" }, noXenon));
+        Assert.True(read.Applies(E87 with { Engine = "N52" }));
+    }
+
+    [Fact]
+    public void What_a_document_needs_is_said()
+    {
+        wds.Build();
+        var library = Add(MakeIsta());
+        var car = Car(library, "e87");
+        WdsNode xenon = car.FindDocument("SP_XENON")!, halogen = car.FindDocument("SP_HALOGEN")!, heater = car.FindDocument("SP_HEATER")!, alpina = car.FindDocument("SP_ALPINA")!;
+        Assert.Equal(["S522", "!S522", "&(S536,|(Cihka,Cihkr))", "|(Ephone_a,S920)"], new[] { xenon, halogen, heater, alpina }.Select(n => car.NeedOf(n, E87)!.ToString()));
+        Assert.Null(car.NeedOf(car.FindDocument("SP_NEW")!, E87));
+        Assert.Equal("Xenon light", library.NameOf(NeedKind.Option, "522"));
+        Assert.Equal("Automatic air conditioning", library.NameOf(NeedKind.ControlUnit, "ihka"));
+        Assert.Equal("123", library.NameOf(NeedKind.Option, "123"));
+        Assert.Equal(["522", "536", "920"], car.Options.Order());
+        Assert.Empty(Car(library, "e84").Options);
+
+        // Two folders of the same name, that only differ in what the car must have, are one
+        var folder = car.ParentOf(xenon)!;
+        Assert.Same(folder, car.ParentOf(halogen));
+        Assert.Equal("Headlight", folder.Name.Split(" (")[0]);
+        Assert.Null(car.NeedOf(folder, E87));
+    }
+
+    [Fact]
+    public void Equipment_marks_but_hides_nothing()
+    {
+        wds.Build();
+        var library = Add(MakeIsta());
+        var car = Car(library, "e87");
+        WdsNode[] all = [car.FindDocument("SP_XENON")!, car.FindDocument("SP_HALOGEN")!, car.FindDocument("SP_HEATER")!, car.FindDocument("SP_ALPINA")!, car.FindDocument("SP_NEW")!];
+        Assert.DoesNotContain(all, n => car.IsForOther(n, E87));
+        var withXenon = E87 with { Equipment = new HashSet<string> { "522" } };
+        Assert.Equal([false, true, true, false, false], all.Select(n => car.IsForOther(n, withXenon)));
+        Assert.All(all, n => Assert.True(car.Applies(n, withXenon)));
+    }
+
+    [Fact]
+    public void What_a_type_was_never_sold_with_is_hidden()
+    {
+        wds.Build();
+        var library = Add(MakeIsta());
+        var car = Car(library, "e87");
+        WdsNode xenon = car.FindDocument("SP_XENON")!, halogen = car.FindDocument("SP_HALOGEN")!, heater = car.FindDocument("SP_HEATER")!, alpina = car.FindDocument("SP_ALPINA")!;
+        // Only those that some rule asks for
+        Assert.Equal(["522", "536"], library.OptionsOf("AA12")!.Codes.Order());
+        Assert.Equal(200703, library.OptionsOf("AA12")!.From);
+        Assert.Null(library.OptionsOf("AA14"));
+
+        var old = E87 with { Type = "AA11", BuildMonth = new DateOnly(2006, 6, 1) };
+        Assert.True(library.KnowsOptionsOf(old));
+        Assert.True(car.Applies(xenon, old));
+        Assert.True(car.Applies(halogen, old));
+        Assert.False(car.Applies(heater, old));
+        // No type at all could have it, so ISTA just does not say; and there is the telephone
+        Assert.True(car.Applies(alpina, old));
+        Assert.True(library.IsUnavailable("536", old));
+        Assert.False(library.IsUnavailable("920", old));
+
+        // For a retrofit
+        Assert.True(car.Applies(heater, old with { ShowUnavailable = true }));
+        Assert.True(car.Applies(heater, old with { Equipment = new HashSet<string> { "536" } }));
+        // Before the list starts, for another type, and without a type
+        Assert.True(car.Applies(heater, old with { BuildMonth = new DateOnly(2005, 6, 1) }));
+        Assert.True(car.Applies(heater, E87 with { Type = "AA12", BuildMonth = new DateOnly(2008, 6, 1) }));
+        Assert.True(car.Applies(heater, old with { Type = null }));
+    }
+
+    [Fact]
     public void The_facelift_is_told_from_the_car_before_it()
     {
         wds.Build();

@@ -49,6 +49,21 @@ public sealed class CarCatalog
 
     readonly System.Collections.Concurrent.ConcurrentDictionary<(int Fit, string Name, VehicleFilter Filter), bool> applies = [];
 
+    /// <summary>What the car must have for a document or folder; null: nothing.</summary>
+    public Need? NeedOf(WdsNode node, VehicleFilter filter) => library.NeedOf(node.Fit, filter.Chassis.Count > 0 ? filter : filter with { Chassis = Model.Chassis });
+
+    /// <summary>Whether the car has what a document needs; null when that is not known.</summary>
+    public static bool? IsMet(Need need, VehicleFilter filter) =>
+        need.Evaluate(n => n.Kind == NeedKind.Option && filter.Equipment != null ? filter.Equipment.Contains(n.Code) : null);
+
+    /// <summary>The document is for a car with other equipment than the user has told.</summary>
+    public bool IsForOther(WdsNode node, VehicleFilter filter) => filter.Equipment != null && NeedOf(node, filter) is { } need && IsMet(need, filter) == false;
+
+    /// <summary>The options that make a difference in the documents of this car.</summary>
+    public IReadOnlyList<string> Options => options ??= library.OptionsIn(all.Select(n => n.Fit), Model.Chassis);
+
+    IReadOnlyList<string>? options;
+
     void Index(WdsNode folder)
     {
         foreach (var node in folder.Children)

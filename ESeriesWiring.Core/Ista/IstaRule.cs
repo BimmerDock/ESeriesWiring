@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using ESeriesWiring.Core.Vehicles;
 
 namespace ESeriesWiring.Core.Ista;
 
@@ -17,7 +18,10 @@ abstract record IstaRule
     /// <summary>A property of the car (chassis, engine, steering…) has this value.</summary>
     public sealed record Has(long Property, long Value) : IstaRule;
 
-    /// <summary>Equipment, control units, software and the like: the type of the car does not tell.</summary>
+    /// <summary>The car has an option, a control unit or other equipment, by the number ISTA has for it.</summary>
+    public sealed record Fitted(NeedKind Kind, long Id) : IstaRule;
+
+    /// <summary>Software, country and the like: neither the type of the car nor the user tells.</summary>
     public sealed record Unknown : IstaRule;
 
     static readonly Unknown Open = new();
@@ -61,10 +65,25 @@ abstract record IstaRule
                 return body[0] is 3 or 5 && month is > 190000 and < 210000 ? new Built(body[0] == 3, (int)month) : Open;
             case 0x11:
                 return new Has(BinaryPrimitives.ReadInt64LittleEndian(body), BinaryPrimitives.ReadInt64LittleEndian(body[8..]));
+            case 0x0C or 0x0D or 0x0E:
+                return new Fitted(type switch { 0x0C => NeedKind.ControlUnit, 0x0D => NeedKind.Other, _ => NeedKind.Option }, BinaryPrimitives.ReadInt64LittleEndian(body));
             default:
                 return Open;
         }
     }
+
+    /// <summary>What a car must have besides, when everything that its type and month tell is settled.</summary>
+    /// <param name="codes">What the things are called; what is not in it is not asked for.</param>
+    public Need Reduce(IReadOnlyDictionary<long, long[]> car, int month, IReadOnlyDictionary<(NeedKind, long), string> codes, bool without = false) => this switch
+    {
+        All all when !without => Need.AllOf(all.Parts.Select(p => p.Reduce(car, month, codes))),
+        All all => Need.AnyOf(all.Parts.Select(p => p.Reduce(car, month, codes, true))),
+        Any any when !without => Need.AnyOf(any.Parts.Select(p => p.Reduce(car, month, codes))),
+        Any any => Need.AllOf(any.Parts.Select(p => p.Reduce(car, month, codes, true))),
+        Not not => not.Part.Reduce(car, month, codes, !without),
+        Fitted fitted => codes.TryGetValue((fitted.Kind, fitted.Id), out string? code) ? new Need.One(fitted.Kind, code, without) : Need.None,
+        _ => Evaluate(car, month) == without ? Need.Impossible : Need.None,
+    };
 
     /// <summary>This rule and everything in it.</summary>
     public IEnumerable<IstaRule> Flatten()

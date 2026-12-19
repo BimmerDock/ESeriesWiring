@@ -40,6 +40,16 @@ public sealed record CarsHitTarget(LibraryModel Model, LibraryEntry Entry)
     public override string ToString() => Text;
 }
 
+/// <summary>The car a chassis number belongs to, or why there is none (then <paramref name="Car"/> or <paramref name="Model"/> is null).</summary>
+public sealed record VinResult(VinCar? Car, LibraryModel? Model, string Title, string Text, string Note)
+{
+    public ImageSource? Picture { get; } = Labels.Picture(Model?.Picture);
+
+    public bool CanOpen => Car != null && Model != null;
+
+    public override string ToString() => $"{Title}, {Text}";
+}
+
 /// <summary>The start page: choose the car by its picture, or search in all cars at once.</summary>
 public sealed class CarsViewModel : PageViewModel
 {
@@ -48,6 +58,7 @@ public sealed class CarsViewModel : PageViewModel
     readonly WorkspaceViewModel workspace;
     string query = "";
     IReadOnlyList<CarsHit> hits = [];
+    VinResult? vin;
     CancellationTokenSource? searching;
 
     public CarsViewModel(WorkspaceViewModel workspace) : base("Nav.Cars")
@@ -55,6 +66,14 @@ public sealed class CarsViewModel : PageViewModel
         this.workspace = workspace;
         OpenCommand = new RelayCommand(p => { if (p is CarCard card) Open(card.Model); });
         OpenHitCommand = new RelayCommand(p => { if (p is CarsHitTarget target) OpenHit(target); });
+        OpenVinCommand = new RelayCommand(() =>
+        {
+            if (Vin is { Car: { } car, Model: { } model })
+            {
+                workspace.OpenCar(model, car);
+                Navigation.GoTo<WorkspaceViewModel>();
+            }
+        });
         ImportCommand = new RelayCommand(Navigation.GoTo<SettingsViewModel>);
         ClearCommand = new RelayCommand(() => Query = "");
         LibraryService.Changed += Reload;
@@ -96,11 +115,26 @@ public sealed class CarsViewModel : PageViewModel
         }
     }
 
-    public string HitsText => hits.Count == 0 ? Loc.T("Cars.Search.None") : hits.Count >= MaxHits ? Loc.T("Cars.Search.Many", MaxHits) : Loc.T("Cars.Search.Count", hits.Count);
+    /// <summary>What the search text is as a chassis number; null when it is none.</summary>
+    public VinResult? Vin
+    {
+        get => vin;
+        private set
+        {
+            if (SetProperty(ref vin, value))
+                OnPropertyChanged(nameof(HitsText));
+        }
+    }
+
+    public string SearchHint => Loc.T(LibraryService.Library?.HasVins == true ? "Cars.Search.WithVin" : "Cars.Search");
+
+    public string HitsText => vin != null && hits.Count == 0 ? "" : hits.Count == 0 ? Loc.T("Cars.Search.None") : hits.Count >= MaxHits ? Loc.T("Cars.Search.Many", MaxHits) : Loc.T("Cars.Search.Count", hits.Count);
 
     public ICommand OpenCommand { get; }
 
     public ICommand OpenHitCommand { get; }
+
+    public ICommand OpenVinCommand { get; }
 
     public ICommand ImportCommand { get; }
 
@@ -120,6 +154,7 @@ public sealed class CarsViewModel : PageViewModel
         Cars = library?.Models.OrderBy(m => m.Series, StringComparer.Ordinal).ThenBy(m => m.Chassis.FirstOrDefault(), StringComparer.Ordinal).ThenBy(m => m.From)
             .Select(m => new CarCard(m, m.Editions.Count < library.Editions.Count)).ToList() ?? [];
         OnPropertyChanged(nameof(HasLibrary));
+        OnPropertyChanged(nameof(SearchHint));
         OnPropertyChanged(nameof(LibraryError));
         OnPropertyChanged(nameof(Cars));
         UpdateRecent();
@@ -152,17 +187,46 @@ public sealed class CarsViewModel : PageViewModel
         var cancel = searching = new CancellationTokenSource();
         if (LibraryService.Library is not { } library || !IsSearching)
         {
-            Hits = [];
+            (Hits, Vin) = ([], null);
             return;
         }
         string text = query;
+        // Until the new results are there: Enter must not open the car of another number
+        Vin = null;
         // Wait for a pause in typing
         await Task.Delay(180);
         if (cancel.IsCancellationRequested)
             return;
-        var found = await Task.Run(() => Find(library, text));
+        var (found, car) = await Task.Run(() =>
+        {
+            var found = Find(library, text);
+            return (found, FindVin(library, text, found.Count > 0));
+        });
         if (!cancel.IsCancellationRequested)
-            Hits = found;
+            (Hits, Vin) = (found, car);
+    }
+
+    /// <param name="isOther">Something else was found: then a text of seven characters is hardly a mistyped chassis number.</param>
+    static VinResult? FindVin(WiringLibrary library, string text, bool isOther)
+    {
+        if (Core.Vehicles.Vin.Parse(text) is not { } number)
+            return null;
+        bool isShort = number.Length < Core.Vehicles.Vin.Length;
+        if (library.FindCar(number) is not { } car)
+        {
+            return isShort && isOther ? null
+                : !library.HasVins ? new VinResult(null, null, Loc.T("Cars.Vin.NoData"), Loc.T("Cars.Vin.NoData.Text"), "")
+                : new VinResult(null, null, Loc.T("Cars.Vin.Unknown"), Loc.T("Cars.Vin.Unknown.Text"), "");
+        }
+        var details = new List<string> { Loc.T("Cars.Vin.Built", $"{car.BuildMonth:MM}/{car.BuildMonth:yyyy}") };
+        if (car.Steering != Steering.Unknown)
+            details.Add(Loc.T(car.Steering == Steering.Left ? "Filter.Left" : "Filter.Right"));
+        if (car.IsAutomatic is { } automatic)
+            details.Add(Loc.T(automatic ? "Cars.Vin.Automatic" : "Cars.Vin.Manual"));
+        details.Add(Loc.T("Cars.Vin.Type", car.Type));
+        var model = library.ModelOf(car);
+        return new VinResult(car, model, string.Join(" · ", new[] { car.Chassis, car.Name, car.Engine }.Where(t => t.Length > 0)), string.Join(" · ", details),
+            model == null ? Loc.T("Cars.Vin.NoModel", car.Chassis) : isShort ? Loc.T("Cars.Vin.Short") : "");
     }
 
     static List<CarsHit> Find(WiringLibrary library, string text)

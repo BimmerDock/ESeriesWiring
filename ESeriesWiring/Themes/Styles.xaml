@@ -24,6 +24,24 @@
         <Setter Property="TextElement.FontSize" Value="11"/>
         <Setter Property="TextElement.Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
     </Style>
+    <!-- "Needs xenon light": its DataContext is a NeedNote, or nothing -->
+    <Style x:Key="NeedNoteStyle" TargetType="TextBlock">
+        <Setter Property="Text" Value="{Binding Text}"/>
+        <Setter Property="ToolTip" Value="{Binding FullTip}"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        <Setter Property="MaxHeight" Value="33"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsForOther}" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
     <Style x:Key="AccentTagStyle" TargetType="Border" BasedOn="{StaticResource TagStyle}">
         <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
         <Setter Property="TextElement.Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}"/>

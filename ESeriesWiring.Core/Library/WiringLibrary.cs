@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using ESeriesWiring.Core.Diagrams;
 using ESeriesWiring.Core.Documents;
@@ -48,7 +49,15 @@ public sealed partial class WiringLibrary
         Editions = Query(connection, "SELECT id, version, disc, date, language FROM edition ORDER BY id DESC",
             r => new LibraryEdition(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4)));
         HasFits = version >= 2;
-        fits = new(ReadFits);
+        HasVins = Query(connection, "SELECT count(*) FROM sqlite_master WHERE name = 'vin'", r => r.GetInt32(0)).First() > 0;
+        fits = new(ReadFits, LazyThreadSafetyMode.ExecutionAndPublication);
+        bool hasEquipment = Query(connection, "SELECT count(*) FROM sqlite_master WHERE name = 'equipment'", r => r.GetInt32(0)).First() > 0;
+        equipment = !hasEquipment ? [] : Query(connection, "SELECT kind, code, name FROM equipment", r => (Key: ((NeedKind)r.GetInt32(0), r.GetString(1)), Name: r.GetString(2)))
+            .ToDictionary(e => e.Key, e => e.Name);
+        typeOptions = !hasEquipment ? [] : Query(connection, "SELECT type, month, codes FROM type_option",
+                r => (Type: r.GetString(0), Options: new TypeOptions(r.GetInt32(1), r.GetString(2).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet())))
+            .ToDictionary(t => t.Type, t => t.Options);
+        listed = typeOptions.Values.SelectMany(t => t.Codes).ToHashSet();
         // The newest edition describes a car; the order is that of its start page, cars only an older one has come last.
         // ISTA has neither pictures nor an order: it only counts for the cars that WDS does not know
         var models = Query(connection, $"SELECT code, edition, tree, series, chassis, first_month, last_month, picture FROM model ORDER BY edition = {IstaSource.Edition}, edition DESC, position",
@@ -86,6 +95,51 @@ public sealed partial class WiringLibrary
         return Query(connection, "SELECT edition, file, message FROM problem ORDER BY edition DESC, file", r => new BuildProblem(r.GetInt32(0), r.GetString(1), r.GetString(2)));
     }
 
+    /// <summary>Whether <see cref="FindCar"/> can know anything: only with an ISTA.</summary>
+    public bool HasVins { get; }
+
+    /// <summary>
+    /// The car with a chassis number (see <see cref="Vin.Parse"/>); null when it is not an E-series car or ISTA does not know
+    /// it. The last seven characters alone can also be those of a later car: only the complete number tells them apart.
+    /// </summary>
+    public VinCar? FindCar(string vin)
+    {
+        if (!HasVins || vin.Length < Vin.ShortLength)
+            return null;
+        using var connection = Connect();
+        // The range that starts last before the number
+        return Query(connection, """
+            SELECT t.code, t.chassis, t.engine, t.steering, t.name, r.month, t.gearbox, t.vin, r.last
+            FROM (SELECT * FROM vin WHERE first <= $vin ORDER BY first DESC LIMIT 1) r JOIN vin_type t ON t.id = r.type
+            """, r => (Car: new VinCar(r.GetString(0), r.GetString(1), r.GetString(2), (Steering)r.GetInt32(3), r.GetString(4), new DateOnly(r.GetInt32(5) / 100, r.GetInt32(5) % 100, 1),
+                r.GetString(6) switch { "A" => true, "M" => false, _ => null }), Type: r.GetString(7), Last: r.GetString(8)), ("$vin", vin[^Vin.ShortLength..]))
+            .Where(f => string.CompareOrdinal(vin[^Vin.ShortLength..], f.Last) <= 0 && (vin.Length < Vin.Length || IsType(vin[3..7], f.Type, f.Car.Type)))
+            .Select(f => f.Car).FirstOrDefault();
+
+        static bool IsType(string code, string expected, string type) => expected.Length == 0 || code == expected || code == type;
+    }
+
+    /// <summary>The model on the start page a car belongs to: the E38 and E39 are there twice, for the cars before and after 09/1998.</summary>
+    public LibraryModel? ModelOf(VinCar car)
+    {
+        string month = car.BuildMonth.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        var models = Models.Where(m => m.Chassis.Contains(car.Chassis)).OrderByDescending(m => m.From ?? "", StringComparer.Ordinal).ToList();
+        return models.Find(m => string.CompareOrdinal(m.From ?? "", month) <= 0) ?? models.LastOrDefault();
+    }
+
+    /// <summary>Reads what the first car would have to wait for, in the background.</summary>
+    public void Prepare() => _ = Task.Run(() =>
+    {
+        try
+        {
+            _ = fits.Value;
+        }
+        catch (Exception ex) when (ex is SqliteException or IOException)
+        {
+            // The car that is opened first tries again, and can say so
+        }
+    });
+
     readonly bool HasFits;
 
     Dictionary<int, CarFit> ReadFits()
@@ -105,8 +159,40 @@ public sealed partial class WiringLibrary
         if (filter.IsEmpty)
             return true;
         return fit > 0 && fits.Value.TryGetValue(fit, out var known) && known.Entries.Any(e => ChassisOf(treeCode).Contains(e.Chassis))
-            ? known.Applies(filter) : LeafCondition.Applies(name, filter);
+            ? known.Applies(filter, NeverIn(filter)) : LeafCondition.Applies(name, filter);
     }
+
+    readonly Dictionary<(NeedKind, string), string> equipment;
+    readonly Dictionary<string, TypeOptions> typeOptions;
+
+    /// <summary>The options that are in the list of any type: of others ISTA does not say who could have them.</summary>
+    readonly HashSet<string> listed;
+
+    /// <summary>What an option, control unit or other equipment is called; the code when ISTA has no name for it.</summary>
+    public string NameOf(NeedKind kind, string code) => equipment.GetValueOrDefault((kind, code)) is { Length: > 0 } name ? name : code;
+
+    /// <summary>What a type could be ordered with; null when ISTA does not say, as with all cars before 2004.</summary>
+    public TypeOptions? OptionsOf(string type) => typeOptions.GetValueOrDefault(type);
+
+    /// <summary>Whether it is known what the car of the filter could be ordered with: the lists of many types only start some time after the cars.</summary>
+    public bool KnowsOptionsOf(VehicleFilter filter) =>
+        filter is { Type: { } type, BuildMonth: { } month } && OptionsOf(type) is { } options && month.Year * 100 + month.Month >= options.From;
+
+    readonly System.Collections.Concurrent.ConcurrentDictionary<VehicleFilter, IReadOnlySet<string>> never = [];
+
+    /// <summary>The options the car of the filter cannot have from the factory, unless the user says that it has them.</summary>
+    IReadOnlySet<string>? NeverIn(VehicleFilter filter) => filter.ShowUnavailable || !KnowsOptionsOf(filter) ? null
+        : never.GetOrAdd(filter, f => listed.Where(o => !OptionsOf(f.Type!)!.Codes.Contains(o) && f.Equipment?.Contains(o) != true).ToHashSet());
+
+    public bool IsUnavailable(string option, VehicleFilter filter) => NeverIn(filter)?.Contains(option) == true;
+
+    /// <summary>What the car must have for a document or folder; null: nothing, or it is not known.</summary>
+    public Need? NeedOf(int fit, VehicleFilter filter) => fit > 0 && fits.Value.TryGetValue(fit, out var known) ? known.NeedOf(filter) : null;
+
+    /// <summary>The options that some of the documents ask for, for one of these cars.</summary>
+    public IReadOnlyList<string> OptionsIn(IEnumerable<int> documentFits, IReadOnlyList<string> chassis) =>
+        documentFits.Distinct().Select(f => fits.Value.GetValueOrDefault(f)).OfType<CarFit>().SelectMany(f => f.Entries).Where(e => e.Need != null && chassis.Contains(e.Chassis))
+            .Select(e => e.Need!).Distinct().SelectMany(n => n.Flatten()).Where(o => o.Kind == NeedKind.Option).Select(o => o.Code).Distinct().ToList();
 
     readonly Dictionary<string, HashSet<string>> chassis = [];
 

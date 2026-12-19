@@ -10,7 +10,7 @@ namespace ESeriesWiring.Core.Ista;
 /// <param name="Fit">The cars it is for: a number of <see cref="IstaIndex.Fits"/>, 0 for all.</param>
 /// <param name="Control">Leads to its pictures.</param>
 /// <param name="Text">Leads to its text.</param>
-sealed record IstaDocument(string Key, DocKind Kind, string Title, int Fit, long Control, long Text);
+sealed record IstaDocument(string Key, DocKind Kind, string Title, int Fit, long Control, long Text, bool IsBusDiagram);
 
 /// <summary>A picture or film of a page: the link in the page ("G1") and its number in ISTA.</summary>
 /// <param name="Film">".mp4", ".wmv" or, for a picture, "".</param>
@@ -50,6 +50,8 @@ sealed partial class IstaIndex
     readonly HashSet<long> signalGroups = [];
     readonly Dictionary<long, string> signals = [];
     readonly List<CarFit> fits = [];
+    readonly Dictionary<string, int> numbers = [];
+    readonly Dictionary<int, string> carsOf = [];
     IReadOnlyDictionary<(string Chassis, string Engine, Steering Steering), (int From, int To)> production = null!;
 
     IstaIndex()
@@ -58,6 +60,9 @@ sealed partial class IstaIndex
 
     /// <summary>Document n is for the cars of entry n - 1.</summary>
     public IReadOnlyList<CarFit> Fits => fits;
+
+    /// <summary>The options, control units and other equipment that the fits name.</summary>
+    public IstaEquipment Equipment { get; private set; } = null!;
 
     public IReadOnlyCollection<IstaDocument> Documents => documents.Values;
 
@@ -69,18 +74,18 @@ sealed partial class IstaIndex
         var index = new IstaIndex();
         using var connection = source.Open(IstaSource.Index);
 
-        var found = new List<(long Id, string Key, DocKind Kind, string Title, byte[]? Rule, long Control, long Text)>();
+        var found = new List<(long Id, string Key, DocKind Kind, string Title, byte[]? Rule, long Control, long Text, bool IsBusDiagram)>();
         foreach (var row in connection.Rows("""
             SELECT i.ID, i.IDENTIFIER, COALESCE(i.TITLE_ENGB, ''), r.RULE, c.ID, c.CONTENT_ENGB
             FROM XEP_INFOOBJECTS i JOIN XEP_IOCONTENTS c ON c.CONTROLID = i.ID LEFT JOIN XEP_RULES r ON r.ID = i.ID
-            WHERE i.INFOTYPE IN ('SSP', 'PIB', 'EBO', 'FUB', 'STA', 'MSM') AND c.CONTENT_ENGB IS NOT NULL
+            WHERE (i.INFOTYPE IN ('SSP', 'PIB', 'EBO', 'FUB', 'STA', 'MSM') OR i.IDENTIFIER LIKE 'BNT-BNT-%') AND c.CONTENT_ENGB IS NOT NULL
             """))
         {
             // "SSP-BTS-SP0000051784", "FUB-HIL-HI-110001-A08"
             string[] name = row.Text(1).Split('-', 3);
             // Not those for motorcycles, nor the notes about ISTA itself
             if (name.Length == 3 && !name[2].Contains("BIKE", StringComparison.OrdinalIgnoreCase) && !name[2].StartsWith("NED-NEWS", StringComparison.Ordinal))
-                found.Add((row.Long(0), name[2], KindOf(name[0], name[1]), row.Text(2).Trim(), row.Blob(3), row.Long(4), row.Long(5)));
+                found.Add((row.Long(0), name[2], KindOf(name[0], name[1]), name[0] == "BNT" ? BusSystems : row.Text(2).Trim(), row.Blob(3), row.Long(4), row.Long(5), name[0] == "BNT"));
         }
         cancel.ThrowIfCancellationRequested();
 
@@ -99,25 +104,14 @@ sealed partial class IstaIndex
             if (data != null && !rules.ContainsKey(Convert.ToHexString(data)))
                 rules[Convert.ToHexString(data)] = IstaRule.Parse(data);
         }
-        var cars = IstaCars.Read(connection, chassis, rules.Values.OfType<IstaRule>(), cancel);
+        index.Equipment = IstaEquipment.Read(connection, rules.Values.OfType<IstaRule>());
+        var cars = IstaCars.Read(connection, chassis, rules.Values.OfType<IstaRule>(), index.Equipment.Codes, cancel);
         index.Chassis = cars.Chassis;
         index.production = cars.Production;
-        var numbers = new Dictionary<string, int>();
         var fitOf = new Dictionary<string, int>();
         foreach (var (key, fit) in rules.AsParallel().WithCancellation(cancel).Select(r => (r.Key, Fit: r.Value == null ? null : cars.Fit(r.Value))))
         {
-            if (fit == null)
-            {
-                fitOf[key] = 0;
-                continue;
-            }
-            string text = fit.Write();
-            if (!numbers.TryGetValue(text, out int number))
-            {
-                index.fits.Add(fit);
-                numbers[text] = number = index.fits.Count;
-            }
-            fitOf[key] = number;
+            fitOf[key] = fit == null ? 0 : index.NumberOf(fit);
         }
         int FitOf(byte[]? rule) => rule == null ? 0 : fitOf[Convert.ToHexString(rule)];
         bool IsForNoCar(int fit) => fit > 0 && index.fits[fit - 1].Entries.Count == 0;
@@ -127,7 +121,7 @@ sealed partial class IstaIndex
         foreach (var f in found.OrderBy(f => f.Id))
         {
             if (FitOf(f.Rule) is var fit && !IsForNoCar(fit) && names.Add(f.Key))
-                index.documents[f.Id] = new IstaDocument(f.Key, f.Kind, f.Title, fit, f.Control, f.Text);
+                index.documents[f.Id] = new IstaDocument(f.Key, f.Kind, f.Title, fit, f.Control, f.Text, f.IsBusDiagram);
         }
 
         foreach (var o in objects)
@@ -153,7 +147,7 @@ sealed partial class IstaIndex
             Add(index.below, row.Long(0), row.Long(1));
         foreach (var row in connection.Rows("SELECT ID, INFOOBJECTID FROM XEP_REFINFOOBJECTS WHERE LINK_TYPE_ID = 'DiagobjDocumentLink'"))
         {
-            if (index.documents.ContainsKey(row.Long(1)))
+            if (index.documents.TryGetValue(row.Long(1), out var document) && !document.IsBusDiagram)
                 Add(index.contents, row.Long(0), row.Long(1));
         }
         return index;
@@ -167,9 +161,28 @@ sealed partial class IstaIndex
         }
     }
 
+    int NumberOf(CarFit fit)
+    {
+        string text = fit.Write();
+        if (!numbers.TryGetValue(text, out int number))
+        {
+            fits.Add(fit);
+            numbers[text] = number = fits.Count;
+        }
+        return number;
+    }
+
+    /// <summary>The cars of a fit as text, whatever they must have besides.</summary>
+    string CarsOf(int fit)
+    {
+        if (!carsOf.TryGetValue(fit, out string? text))
+            carsOf[fit] = text = fit == 0 ? "" : IstaCars.WithoutNeeds(fits[fit - 1]).Write();
+        return text;
+    }
+
     static DocKind KindOf(string type, string subtype) => type switch
     {
-        "SSP" => DocKind.Diagram,
+        "SSP" or "BNT" => DocKind.Diagram,
         "EBO" => DocKind.Location,
         "STA" => DocKind.Connector,
         "PIB" => DocKind.Pinout,
@@ -279,22 +292,31 @@ sealed partial class IstaIndex
             // "Steering" for one steering system, "Steering" for the other
             foreach (var same in target.Children.Where(c => !c.IsDocument && c.Children.Count > 0).GroupBy(c => c.Name).Where(g => g.Count() > 1).ToList())
             {
+                var waiting = same.ToList();
                 foreach (var node in same)
                 {
+                    waiting.Remove(node);
                     int at = target.Children.IndexOf(node);
                     target.Children.RemoveAt(at);
-                    var first = target.Children.FirstOrDefault(c => !c.IsDocument && c.Name == node.Name + Conditions(node.Fit, chassis) && c.Fit == node.Fit);
-                    if (first == null)
-                        target.Children.Insert(at, Renamed(node, node.Name + Conditions(node.Fit, chassis)));
-                    else
-                        first.Children.AddRange(node.Children.Where(c => !c.IsDocument || first.Children.All(f => f.DocKey != c.DocKey)));
+                    string name = node.Name + Conditions(node.Fit, chassis);
+                    int first = target.Children.FindIndex(c => !c.IsDocument && c.Name == name && !waiting.Contains(c) && CarsOf(c.Fit) == CarsOf(node.Fit));
+                    if (first < 0)
+                    {
+                        target.Children.Insert(at, Renamed(node, name, node.Fit));
+                        continue;
+                    }
+                    // "Headlight" with xenon light and "Headlight" without: the folder is for both
+                    var joint = target.Children[first];
+                    if (joint.Fit != node.Fit)
+                        target.Children[first] = joint = Renamed(joint, name, NumberOf(new CarFit(fits[joint.Fit - 1].Entries.Concat(fits[node.Fit - 1].Entries).Distinct().ToList())));
+                    joint.Children.AddRange(node.Children.Where(c => !c.IsDocument || joint.Children.All(f => f.DocKey != c.DocKey)));
                 }
             }
         }
 
-        static WdsNode Renamed(WdsNode node, string name)
+        static WdsNode Renamed(WdsNode node, string name, int fit)
         {
-            var result = new WdsNode { Name = name, Code = node.Code, Fit = node.Fit, Edition = node.Edition };
+            var result = new WdsNode { Name = name, Code = node.Code, Fit = fit, Edition = node.Edition };
             result.Children.AddRange(node.Children);
             return result;
         }
@@ -328,7 +350,7 @@ sealed partial class IstaIndex
         var chassis = group.Chassis.ToHashSet();
         int from = group.From is { } f ? FitEntry.Months(f) : 0, to = group.To is { } t ? FitEntry.Months(t) : CarFit.Always;
         var more = new WdsNode { Name = "More documents", Edition = IstaSource.Edition };
-        foreach (var kind in documents.Values.Where(d => d.Fit > 0 && !placed.Contains(d.Key) && IsMeantFor(fits[d.Fit - 1])).GroupBy(d => d.Kind)
+        foreach (var kind in documents.Values.Where(d => d.Fit > 0 && !d.IsBusDiagram && !placed.Contains(d.Key) && IsMeantFor(fits[d.Fit - 1])).GroupBy(d => d.Kind)
                      .OrderBy(k => Array.FindIndex(MoreFolders, m => m.Kind == k.Key)))
         {
             var folder = new WdsNode { Name = MoreFolders.FirstOrDefault(m => m.Kind == kind.Key).Name ?? "Other", Edition = IstaSource.Edition };
@@ -342,6 +364,35 @@ sealed partial class IstaIndex
         // A rule that lets pass both the E38 and the E90 does not really name a car: these are texts for later series
         bool IsMeantFor(CarFit fit) => fit.Entries.Any(e => chassis.Contains(e.Chassis) && e.To >= from && e.From <= to)
             && !(fit.Entries.Any(e => e.Chassis is "E38" or "E39") && fit.Entries.Any(e => e.Chassis is "E70" or "E90"));
+    }
+
+    /// <summary>The bus diagrams ("BNT-BNT-E90_09_2008") have no title of their own, only a German one that is the same for all.</summary>
+    const string BusSystems = "Bus systems";
+
+    /// <summary>
+    /// The overviews of the control units and the buses between them. ISTA only shows them in the test of the car, so they
+    /// get a folder of their own.
+    /// </summary>
+    public void AddBusDiagrams(WdsNode tree, IstaGroup group)
+    {
+        var chassis = group.Chassis.ToHashSet();
+        int from = group.From is { } f ? FitEntry.Months(f) : 0, to = group.To is { } t ? FitEntry.Months(t) : CarFit.Always;
+        var folder = new WdsNode { Name = BusSystems, Edition = IstaSource.Edition };
+        folder.Children.AddRange(documents.Values.Where(d => d.IsBusDiagram && d.Fit > 0 && fits[d.Fit - 1].Entries.Any(e => chassis.Contains(e.Chassis) && e.To >= from && e.From <= to))
+            .Select(d => (Document: d, Chassis: fits[d.Fit - 1].Entries.Select(e => e.Chassis).Where(chassis.Contains).Distinct().Order().ToList()))
+            .OrderBy(d => d.Chassis[0], StringComparer.Ordinal).ThenBy(d => BusDiagramMonth().Replace(d.Document.Key, "$2$1"), StringComparer.Ordinal)
+            .Select(d => new WdsNode
+            {
+                // The engines do not matter: ISTA only divides these by the month
+                Name = BusSystems + (d.Chassis.Count < chassis.Count ? $" ({string.Join('/', d.Chassis)})" : "")
+                    + (BusDiagramMonth().Match(d.Document.Key) is { Success: true } m ? $" (as of {m.Groups[2].Value}_{m.Groups[1].Value})" : ""),
+                DocKey = d.Document.Key,
+                Kind = d.Document.Kind,
+                Fit = d.Document.Fit,
+                Edition = IstaSource.Edition,
+            }));
+        if (folder.Children.Count > 0)
+            tree.Children.Insert(0, folder);
     }
 
     /// <summary>Leaves only those components and signals without documents that the diagrams of the tree name.</summary>
@@ -405,6 +456,10 @@ sealed partial class IstaIndex
     /// <summary>"SIAHR-_Signal_Gasgenerator…", "ANT_6A_Antennensignal": the signal, then a German word.</summary>
     [GeneratedRegex(@"^(.+?)_(?=\p{Lu}\p{Ll}{2})")]
     private static partial Regex SignalName();
+
+    /// <summary>"E90_09_2008": the first month of the cars the diagram is for.</summary>
+    [GeneratedRegex(@"^.*_(\d\d)_(\d{4})$")]
+    private static partial Regex BusDiagramMonth();
 
     [GeneratedRegex(@"_?plus(?=_)")]
     private static partial Regex Plus();

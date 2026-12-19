@@ -26,6 +26,7 @@ public static partial class SvgDiagramReader
             Y = box[1],
             Width = box[2],
             Height = box[3],
+            IsBusDiagram = root.Elements().Any(e => (string?)e.Attribute("id") == "BusGroups"),
         };
         new Walker(diagram, root).Run();
         return diagram;
@@ -54,7 +55,7 @@ public static partial class SvgDiagramReader
         void Visit(XElement e, Dictionary<string, string> inherited, double[]? matrix)
         {
             var style = StyleOf(e, inherited);
-            if (style.GetValueOrDefault("display") == "none")
+            if (IsHidden(style))
                 return;
             if ((string?)e.Attribute("transform") is { } transform)
                 matrix = Multiply(ParseMatrix(transform), matrix);
@@ -96,6 +97,9 @@ public static partial class SvgDiagramReader
                     break;
             }
         }
+
+        static bool IsHidden(Dictionary<string, string> style) =>
+            style.GetValueOrDefault("display") == "none" || style.GetValueOrDefault("visibility") == "hidden";
 
         void Add(string? path, Dictionary<string, string> style, double[]? matrix, bool filled = true)
         {
@@ -157,7 +161,7 @@ public static partial class SvgDiagramReader
             void Walk(XElement e, Dictionary<string, string> outer, string? code)
             {
                 var style = StyleOf(e, outer);
-                if (style.GetValueOrDefault("display") == "none")
+                if (IsHidden(style))
                     return;
                 if (e.Attribute("x") != null || e.Attribute("y") != null)
                 {
@@ -206,11 +210,16 @@ public static partial class SvgDiagramReader
             foreach (var a in e.Attributes())
             {
                 if (a.Name.LocalName is "fill" or "stroke" or "stroke-width" or "stroke-dasharray" or "stroke-linecap" or "stroke-linejoin"
-                    or "display" or "opacity" or "font-size")
+                    or "display" or "visibility" or "opacity" or "font-size")
                     style[a.Name.LocalName] = a.Value.Trim();
             }
-            if ((string?)e.Attribute("class") is { } name && classes.TryGetValue(name, out var declared))
-                Apply(declared, style);
+            if ((string?)e.Attribute("class") is { } name)
+            {
+                if (classes.TryGetValue(name, out var declared))
+                    Apply(declared, style);
+                if (classes.TryGetValue(e.Name.LocalName + "." + name, out declared))
+                    Apply(declared, style);
+            }
             if ((string?)e.Attribute("style") is { } inline)
                 Apply(Declarations(inline), style);
             return style;
@@ -236,10 +245,11 @@ public static partial class SvgDiagramReader
             {
                 foreach (Match rule in CssRule().Matches(CssComment().Replace(style.Value, "")))
                 {
+                    // "svg .t1", and in the bus diagrams both "text.default" and "rect.default"
                     string selector = rule.Groups[1].Value.Trim();
-                    int dot = selector.LastIndexOf('.');
-                    if (dot >= 0)
-                        result[selector[(dot + 1)..]] = Declarations(rule.Groups[2].Value);
+                    selector = selector[(selector.LastIndexOfAny([' ', '\t', '\r', '\n', ',', '>']) + 1)..];
+                    if (selector.Contains('.'))
+                        result[selector.TrimStart('.')] = Declarations(rule.Groups[2].Value);
                 }
             }
             return result;

@@ -146,7 +146,7 @@ public static class DiagramRenderer
                     var bounds = new Rect(x, text.Y - formatted.Baseline, formatted.Width, formatted.Height);
                     var spot = new DiagramSpot(bounds, run.Text.Trim(), run.Code);
                     spots.Add(spot);
-                    if (run.Code == null && WireColours.Parse(run.Text) is { } colours)
+                    if (run.Code == null && !diagram.IsBusDiagram && WireColours.Parse(run.Text) is { } colours)
                         labels.Add((spot, text.Y, text.Size, colours));
                 }
                 x += formatted.WidthIncludingTrailingWhitespace;
