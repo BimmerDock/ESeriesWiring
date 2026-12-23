@@ -30,9 +30,16 @@ public partial class WorkspaceView : UserControl
             AppSettings.Current.WireColours = WireToggle.IsChecked == true;
             AppSettings.Save();
         };
-        FindBox.Submitted += step => DiagramBox.NextMatch(step);
+        FindBox.Submitted += step =>
+        {
+            if (viewModel?.SelectedTab?.Sheets is { } sheets)
+                sheets.NextMatch(step);
+            else
+                DiagramBox.NextMatch(step);
+        };
         DiagramBox.ZoomChanged += ShowZoom;
         PictureBox.ZoomChanged += ShowZoom;
+        SheetBox.ZoomChanged += ShowZoom;
         EnlargedBox.ZoomChanged += () => EnlargedZoomText.Text = Percent(EnlargedBox.Magnification);
         // Like the drawings, a page begins at its normal size
         DependencyPropertyDescriptor.FromProperty(FlowDocumentScrollViewer.DocumentProperty, typeof(FlowDocumentScrollViewer)).AddValueChanged(PageBox, (_, _) =>
@@ -354,7 +361,7 @@ public partial class WorkspaceView : UserControl
             viewModel?.FollowWire(node, newTab: true);
     }
 
-    ZoomView ActiveView => viewModel?.SelectedTab?.IsPicture == true ? PictureBox : DiagramBox;
+    ZoomView ActiveView => viewModel?.SelectedTab switch { { IsPicture: true } => PictureBox, { IsSheets: true } => SheetBox, _ => DiagramBox };
 
     bool IsPage => viewModel?.SelectedTab?.IsPage == true;
 
@@ -441,7 +448,7 @@ public partial class WorkspaceView : UserControl
     {
         if (viewModel?.SelectedTab is not { } tab)
             return;
-        if (tab.Diagram == null && tab.Picture == null)
+        if (tab.Diagram == null && tab.Picture == null && tab.Sheets == null)
         {
             Print(PrintExtent.Whole);
             return;
@@ -452,6 +459,13 @@ public partial class WorkspaceView : UserControl
         menu.Items.Add(new Separator());
         Add("Print.Pages4", PrintExtent.Pages4);
         Add("Print.Pages9", PrintExtent.Pages9);
+        if (tab.Sheets is { HasSeveral: true } sheets)
+        {
+            menu.Items.Add(new Separator());
+            var all = new MenuItem { Header = Localization.Loc.T("Print.AllSheets", sheets.Count) };
+            all.Click += (_, _) => Dispatcher.BeginInvoke(() => Print(PrintExtent.Whole, allSheets: true));
+            menu.Items.Add(all);
+        }
         menu.IsOpen = true;
 
         void Add(string key, PrintExtent extent, bool enabled = true)
@@ -463,7 +477,7 @@ public partial class WorkspaceView : UserControl
         }
     }
 
-    void Print(PrintExtent extent)
+    void Print(PrintExtent extent, bool allSheets = false)
     {
         if (viewModel?.SelectedTab is not { } tab)
             return;
@@ -474,10 +488,14 @@ public partial class WorkspaceView : UserControl
                 Printer.Print(diagram, extent, DiagramBox.VisiblePart, title, WireToggle.IsChecked == true, PaintToggle.IsChecked == true);
             else if (tab.Picture is { } picture)
                 Printer.Print(picture, extent, PictureBox.VisiblePart, title);
+            else if (tab.Sheets is { } sheets && allSheets)
+                Printer.Print(sheets, title);
+            else if (tab.Sheets is { Picture: { } scan, PicturePage: { } shown } several)
+                Printer.Print(scan, new Rect(0, 0, Core.Manuals.ManualPage.Width, shown.Height), extent, SheetBox.VisiblePart, several.HasSeveral ? $"{title}, {several.PageText}" : title);
             else if (tab.Page is { } page)
                 Printer.Print(page, title);
         }
-        catch (Exception ex) when (ex is System.Printing.PrintSystemException or InvalidOperationException)
+        catch (Exception ex) when (ex is System.Printing.PrintSystemException or InvalidOperationException or InvalidDataException)
         {
             Log.Error("Printing failed", ex);
             MessageBox.Show(Localization.Loc.T("Error.Print", ex.Message), Localization.Loc.T("App.Name"), MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -514,7 +532,7 @@ public partial class WorkspaceView : UserControl
             case (ModifierKeys.Control, Key.F):
                 if (viewModel.SelectedTab?.IsPage == true)
                     PageBox.Find();
-                else if (viewModel.SelectedTab?.IsDiagram == true)
+                else if (viewModel.SelectedTab?.CanFind == true)
                     FindBox.FocusBox();
                 else
                     FocusSearch();
@@ -533,6 +551,13 @@ public partial class WorkspaceView : UserControl
                 break;
             case (ModifierKeys.Alt, Key.Right):
                 viewModel.SelectedTab?.Go(1);
+                break;
+            // In a long list of the tree they mean the list
+            case (ModifierKeys.None, Key.PageDown) when viewModel.SelectedTab?.Sheets != null && !TreePane.IsKeyboardFocusWithin:
+                viewModel.SelectedTab.Sheets.Go(1);
+                break;
+            case (ModifierKeys.None, Key.PageUp) when viewModel.SelectedTab?.Sheets != null && !TreePane.IsKeyboardFocusWithin:
+                viewModel.SelectedTab.Sheets.Go(-1);
                 break;
             case (ModifierKeys.None, Key.Escape) when viewModel.ShowLegend && Keyboard.FocusedElement is not TextBox:
                 viewModel.ShowLegend = false;

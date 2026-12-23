@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
-using ESeriesWiring.Core.Vehicles;
+using BimmerDock.Ista;
+using ESeriesWiring.Core.Library;
 using ESeriesWiring.Core.Wds;
-using Microsoft.Data.Sqlite;
 
 namespace ESeriesWiring.Core.Ista;
 
@@ -11,13 +11,6 @@ namespace ESeriesWiring.Core.Ista;
 /// <param name="Control">Leads to its pictures.</param>
 /// <param name="Text">Leads to its text.</param>
 sealed record IstaDocument(string Key, DocKind Kind, string Title, int Fit, long Control, long Text, bool IsBusDiagram);
-
-/// <summary>A picture or film of a page: the link in the page ("G1") and its number in ISTA.</summary>
-/// <param name="Film">".mp4", ".wmv" or, for a picture, "".</param>
-sealed record IstaPicture(string Link, long Id, string Film)
-{
-    public string Name => $"ista{Id}{Film}";
-}
 
 /// <summary>What ISTA has for a group of cars that share a tree.</summary>
 /// <param name="Code">The tree: e87.</param>
@@ -105,7 +98,7 @@ sealed partial class IstaIndex
                 rules[Convert.ToHexString(data)] = IstaRule.Parse(data);
         }
         index.Equipment = IstaEquipment.Read(connection, rules.Values.OfType<IstaRule>());
-        var cars = IstaCars.Read(connection, chassis, rules.Values.OfType<IstaRule>(), index.Equipment.Codes, cancel);
+        var cars = IstaCars.Read(source, chassis, rules.Values.OfType<IstaRule>(), index.Equipment.Codes, cancel);
         index.Chassis = cars.Chassis;
         index.production = cars.Production;
         var fitOf = new Dictionary<string, int>();
@@ -191,36 +184,6 @@ sealed partial class IstaIndex
         _ => DocKind.Other,
     };
 
-    /// <summary>The pictures and films of the documents: for each document (by its control number) the link in it and the number of the picture.</summary>
-    public static ILookup<long, IstaPicture> ReadPictures(IstaSource source, IReadOnlySet<long> wanted, CancellationToken cancel)
-    {
-        using var connection = source.Open(IstaSource.Index);
-        var known = new Dictionary<long, (long Content, string Film)>();
-        foreach (var row in connection.Rows("SELECT ID, CONTENT_ENGB, INFORMATIONSFORMAT FROM XEP_INFOSEGMENTS WHERE CONTENT_ENGB IS NOT NULL"))
-        {
-            string? film = row.Text(2) is var format && format.Contains("PNG") ? "" : format.Contains("MP4") ? ".mp4" : format.Contains("WMV") ? ".wmv" : null;
-            if (film != null)
-                known[row.Long(0)] = (row.Long(1), film);
-        }
-        // One by one: joining the two tables takes SQLite minutes
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT LINKID, BAUSTEINID FROM XEP_REFINFOSEGMENTS WHERE ID = $id";
-        var id = command.Parameters.Add("$id", SqliteType.Integer);
-        var result = new List<(long Control, IstaPicture Picture)>();
-        foreach (long control in wanted)
-        {
-            cancel.ThrowIfCancellationRequested();
-            id.Value = control;
-            using var reader = command.ExecuteReader();
-            while (reader.Read())
-            {
-                if (!reader.IsDBNull(0) && known.TryGetValue(reader.GetInt64(1), out var segment))
-                    result.Add((control, new IstaPicture(reader.GetString(0), segment.Content, segment.Film)));
-            }
-        }
-        return result.ToLookup(r => r.Control, r => r.Picture);
-    }
-
     // ---- The tree ------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -235,11 +198,11 @@ sealed partial class IstaIndex
         var kinds = production.Keys.Where(k => chassis.Contains(k.Chassis)).Select((k, i) => (k, i)).ToDictionary(k => k.k, k => k.i);
         var masks = new Dictionary<int, HashSet<int>?> { [0] = null };
         var names = new Dictionary<IstaDocument, string>();
-        var root = new WdsNode { Name = string.Join(' ', group.Chassis), Edition = IstaSource.Edition };
+        var root = new WdsNode { Name = string.Join(' ', group.Chassis), Edition = LibraryEdition.Ista };
         var path = new HashSet<long>();
         foreach (var (name, id) in roots)
         {
-            var top = new WdsNode { Name = name, Edition = IstaSource.Edition };
+            var top = new WdsNode { Name = name, Edition = LibraryEdition.Ista };
             // The first level are the platforms (PL2…): a car only has one
             foreach (long platform in below.GetValueOrDefault(id) ?? [])
             {
@@ -272,7 +235,7 @@ sealed partial class IstaIndex
                         Name = signal == null ? folder.Name : $"{signal} {folder.Name}",
                         Code = signal ?? folder.Code,
                         Fit = folder.Fit,
-                        Edition = IstaSource.Edition,
+                        Edition = LibraryEdition.Ista,
                     };
                     Fill(node, child, left);
                     if (node.Children.Count > 0 || node.Code != null)
@@ -286,7 +249,7 @@ sealed partial class IstaIndex
                     continue;
                 if (!names.TryGetValue(document, out string? name))
                     names[document] = name = NameOf(document, chassis);
-                target.Children.Add(new WdsNode { Name = name, DocKey = document.Key, Kind = document.Kind, Fit = document.Fit, Edition = IstaSource.Edition });
+                target.Children.Add(new WdsNode { Name = name, DocKey = document.Key, Kind = document.Kind, Fit = document.Fit, Edition = LibraryEdition.Ista });
             }
             path.Remove(id);
             // "Steering" for one steering system, "Steering" for the other
@@ -349,12 +312,12 @@ sealed partial class IstaIndex
     {
         var chassis = group.Chassis.ToHashSet();
         int from = group.From is { } f ? FitEntry.Months(f) : 0, to = group.To is { } t ? FitEntry.Months(t) : CarFit.Always;
-        var more = new WdsNode { Name = "More documents", Edition = IstaSource.Edition };
+        var more = new WdsNode { Name = "More documents", Edition = LibraryEdition.Ista };
         foreach (var kind in documents.Values.Where(d => d.Fit > 0 && !d.IsBusDiagram && !placed.Contains(d.Key) && IsMeantFor(fits[d.Fit - 1])).GroupBy(d => d.Kind)
                      .OrderBy(k => Array.FindIndex(MoreFolders, m => m.Kind == k.Key)))
         {
-            var folder = new WdsNode { Name = MoreFolders.FirstOrDefault(m => m.Kind == kind.Key).Name ?? "Other", Edition = IstaSource.Edition };
-            folder.Children.AddRange(kind.Select(d => new WdsNode { Name = NameOf(d, chassis), DocKey = d.Key, Kind = d.Kind, Fit = d.Fit, Edition = IstaSource.Edition })
+            var folder = new WdsNode { Name = MoreFolders.FirstOrDefault(m => m.Kind == kind.Key).Name ?? "Other", Edition = LibraryEdition.Ista };
+            folder.Children.AddRange(kind.Select(d => new WdsNode { Name = NameOf(d, chassis), DocKey = d.Key, Kind = d.Kind, Fit = d.Fit, Edition = LibraryEdition.Ista })
                 .OrderBy(n => n.Name, StringComparer.OrdinalIgnoreCase));
             more.Children.Add(folder);
         }
@@ -377,7 +340,7 @@ sealed partial class IstaIndex
     {
         var chassis = group.Chassis.ToHashSet();
         int from = group.From is { } f ? FitEntry.Months(f) : 0, to = group.To is { } t ? FitEntry.Months(t) : CarFit.Always;
-        var folder = new WdsNode { Name = BusSystems, Edition = IstaSource.Edition };
+        var folder = new WdsNode { Name = BusSystems, Edition = LibraryEdition.Ista };
         folder.Children.AddRange(documents.Values.Where(d => d.IsBusDiagram && d.Fit > 0 && fits[d.Fit - 1].Entries.Any(e => chassis.Contains(e.Chassis) && e.To >= from && e.From <= to))
             .Select(d => (Document: d, Chassis: fits[d.Fit - 1].Entries.Select(e => e.Chassis).Where(chassis.Contains).Distinct().Order().ToList()))
             .OrderBy(d => d.Chassis[0], StringComparer.Ordinal).ThenBy(d => BusDiagramMonth().Replace(d.Document.Key, "$2$1"), StringComparer.Ordinal)
@@ -389,7 +352,7 @@ sealed partial class IstaIndex
                 DocKey = d.Document.Key,
                 Kind = d.Document.Kind,
                 Fit = d.Document.Fit,
-                Edition = IstaSource.Edition,
+                Edition = LibraryEdition.Ista,
             }));
         if (folder.Children.Count > 0)
             tree.Children.Insert(0, folder);

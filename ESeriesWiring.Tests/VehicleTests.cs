@@ -1,3 +1,4 @@
+using BimmerDock.Ista;
 using ESeriesWiring.Core.Vehicles;
 using ESeriesWiring.Core.Wds;
 

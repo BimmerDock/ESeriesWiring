@@ -57,6 +57,9 @@ and from then on shows it without any of these, fast and searchable.
 - **Chassis number** (with ISTA): type all 17 characters or the last seven, and the app finds the E-series car and sets the filter.
 - **Optional equipment** (with ISTA): enter the options of your car, and the app marks what is for other equipment. You can still
   open all of it, for a retrofit for example.
+- **Cars before the WDS** (optional): the scanned US factory manuals (ETM) of the E23, E24, E28, E30, E31, E32, E34 and E36 and the
+  CDs “BMW Technical Documentation”, if you have them as PDF. Sorted by car, model year and chapter, and searchable: the app
+  recognises the text of the pages.
 - **On another PC too**: the whole library goes to the laptop at the car as one file, without WDS or ISTA.
 - Tabs, back and forward, mouse wheel zoom (with its percentage), find in the diagram.
 - **Printing**: the whole diagram, only the part you have zoomed in on, or enlarged on up to 4 or 9 pages to put together.
@@ -89,6 +92,8 @@ The texts of the diagrams and descriptions are in English for now.
 - Windows 10 or 11, 64-bit.
 - Your own BMW WDS. Tried with v12.0 (09/2007) and v15.0 (03/2009).
 - Optional: your own BMW ISTA with English. Tried with 4.59.40. It is only read, and makes the library about 0.5 GB larger.
+- Optional: your own PDF manuals. The books must have their usual names (`e30_88.pdf`, `e34_91.pdf`…), the CDs their `data` folder. They
+  are only read, and make the library about 1.4 GB larger. Windows needs English or another language with Latin script.
 
 ## Download and usage
 
@@ -96,7 +101,7 @@ The texts of the diagrams and descriptions are in English for now.
    start it and click **Read in the WDS**.
 2. The app looks for WDS on your drives, or choose its folder (the one that contains `release`).
 3. Reading in takes a minute or two, depending on the PC. Both editions together need about 850 MB. The WDS folders are only read.
-4. If you have a BMW ISTA, add it in **Settings** below the WDS.
+4. If you have a BMW ISTA or the PDF manuals, add them in **Settings** below the WDS. The manuals take about 40 minutes.
 5. Choose a car.
 
 The library is a single file: `C:\ProgramData\BimmerDock\Wiring\wds.wdslib`. It stays when you update the app, and the
@@ -115,6 +120,7 @@ deleted after loading.
 | Ctrl+W | close the tab |
 | Alt+Left / Alt+Right | back / forward |
 | wheel, +, −, 0 | zoom in, zoom out, whole diagram |
+| Page Up / Page Down | previous / next page of a manual |
 | Ctrl+P | print |
 | F1 | help |
 
@@ -126,6 +132,8 @@ deleted after loading.
 - **Wires** are recognised from the lines of the drawing. Another diagram has the same wire when the pin or splice and the
   colour are the same.
 - **Search** uses a full text index of everything written in the diagrams and pages.
+- **PDF manuals**: Windows itself draws the pages and recognises their text, nothing leaves the PC. The chapters come from the
+  headings printed on the pages. The PDF files are kept in the library as they are.
 - The app only goes online to ask GitHub whether there is a newer release. The WDS folders are never changed. Settings and log files are in `%LOCALAPPDATA%\ESeriesWiring`.
 
 ## The other BimmerDock apps
@@ -160,6 +168,8 @@ warranty of any kind.
 
 ## Changelog
 
+- **Next**: the scanned factory manuals (PDF) of the cars before the WDS; no more empty “Open the car” card above the results
+  of a search in all cars
 - **0.4.0**: the E-series part of BMW ISTA in the library; search by chassis number; bus diagrams; marks what is for other
   optional equipment; taking the library to another PC as one file
 - **0.3.0**: wires in their own colours; following a wire in the diagram and into the other diagrams

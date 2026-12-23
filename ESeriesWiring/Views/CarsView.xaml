@@ -188,7 +188,7 @@
                 <DockPanel Visibility="{Binding IsSearching, Converter={StaticResource BoolToVisibility}}">
                     <!-- The car of a chassis number -->
                     <Border DockPanel.Dock="Top" Style="{StaticResource CardStyle}" Padding="0" Margin="0,0,32,16" MaxWidth="760" HorizontalAlignment="Left"
-                            Visibility="{Binding Vin, Converter={StaticResource NullToVisibility}}" DataContext="{Binding Vin}">
+                            DataContext="{Binding Vin}" Visibility="{Binding DataContext, RelativeSource={RelativeSource Self}, Converter={StaticResource NullToVisibility}}">
                         <Grid MinHeight="88">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>

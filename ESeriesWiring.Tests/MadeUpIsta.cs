@@ -1,5 +1,5 @@
 using System.Buffers.Binary;
-using ESeriesWiring.Core.Ista;
+using BimmerDock.Ista;
 using Microsoft.Data.Sqlite;
 
 namespace ESeriesWiring.Tests;
@@ -125,13 +125,17 @@ public sealed class MadeUpIsta
         // In no folder: one for the E84, and one that is for no car in particular
         Document(0, "FUB", "FUB-HIL-HI_E84", "Unlocking by hand", "<HELP><DOCUMENTTITLE>Unlocking by hand</DOCUMENTTITLE></HELP>", Is(Chassis, E84));
         Document(0, "FUB", "FUB-HIL-HI_ALL", "For later cars", "<HELP><DOCUMENTTITLE>For later cars</DOCUMENTTITLE></HELP>", null);
+        // The change is given with its day
+        Document(0, "FUB", "FUB-HIL-HI_DAY", "Unlocking by remote control", "<HELP><DOCUMENTTITLE>Unlocking by remote control</DOCUMENTTITLE></HELP>", All(Is(Chassis, E84), BuiltOn(true, new DateTime(2012, 3, 15))));
         long page = Document(204, "FUB", "FUB-FUB-FB_A1", "How the test unit works", """
             <?xml version="1.0" encoding="UTF-8"?>
             <DIAGNOSISDOCUMENT><FUNCTIONALDESCRIPTION><HEADING>Functional description</HEADING><DOCUMENTTITLE>How the test unit works</DOCUMENTTITLE>
             <CHAPTER><HEADING>Start</HEADING><PARAGRAPH>It <EMPHASIZE>hums</EMPHASIZE>.</PARAGRAPH><GRAPHIC LINKID="G1"/><GRAPHIC LINKID="G2"/></CHAPTER>
+            <CHAPTER><HEADING>End</HEADING><GRAPHIC LINKID="G3"/></CHAPTER>
             </FUNCTIONALDESCRIPTION></DIAGNOSISDOCUMENT>
             """, null);
-        Picture(page, "G1", "PIX-PIX-PNG-1", Png);
+        // The same picture in two places of the page: ISTA has both links in one row
+        Picture(page, "G1,G3", "PIX-PIX-PNG-1", Png);
         Picture(page, "G2", "GRA-MP4-MP4-1", Film);
 
         void Car(string type, long chassis, long engine, long steering, int from, int to)
@@ -185,6 +189,8 @@ public sealed class MadeUpIsta
     public static byte[] Is(long property, long value) => [0x11, .. Number(property), .. Number(value)];
 
     public static byte[] Built(bool from, int month) => [4, (byte)(from ? 3 : 5), .. Number(month)];
+
+    public static byte[] BuiltOn(bool from, DateTime day) => [0x13, (byte)(from ? 3 : 5), .. Number(day.Ticks)];
 
     public static byte[] All(params byte[][] parts) => [1, .. Number(parts.Length)[..4], .. parts.SelectMany(p => p)];
 

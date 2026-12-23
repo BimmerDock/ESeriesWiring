@@ -1,8 +1,9 @@
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Input;
-using ESeriesWiring.Core.Ista;
+using BimmerDock.Ista;
 using ESeriesWiring.Core.Library;
+using ESeriesWiring.Core.Manuals;
 using ESeriesWiring.Core.Wds;
 using ESeriesWiring.Localization;
 using ESeriesWiring.Mvvm;
@@ -39,14 +40,15 @@ public sealed class SourceChoice(WdsSource source, bool alreadyThere) : Observab
 
 public sealed record EditionRow(string Title, string Detail);
 
-/// <summary>What is in the library, and reading WDS folders and ISTA into it. Shown in the settings.</summary>
+/// <summary>What is in the library, and reading WDS folders, ISTA and PDF manuals into it. Shown in the settings.</summary>
 public sealed class LibraryViewModel : PageViewModel
 {
     /// <summary>Both known editions need about 840 MB; the old library stays until the new one is complete.</summary>
-    const long NeededPerEdition = 700_000_000, NeededForIsta = 800_000_000;
+    const long NeededPerEdition = 700_000_000, NeededForIsta = 800_000_000, NeededForManuals = 2_200_000_000;
 
-    bool isScanning, isBuilding, isImportOpen, isIstaOpen;
+    bool isScanning, isBuilding, isImportOpen, isIstaOpen, isManualsOpen;
     IstaSource? ista;
+    ManualSource? manuals;
     double progress;
     string progressText = "";
     string? message;
@@ -73,6 +75,13 @@ public sealed class LibraryViewModel : PageViewModel
         ChooseIstaCommand = new RelayCommand(ChooseIsta, () => !IsBuilding && !IsScanning);
         ScanIstaCommand = new AsyncRelayCommand(() => ScanIstaAsync(FixedDrives()), () => !IsBuilding && !IsScanning);
         StartIstaCommand = new AsyncRelayCommand(() => BuildAsync([], ista), () => !IsBuilding && ista?.IsComplete == true);
+        OpenManualsCommand = new RelayCommand(() =>
+        {
+            isManualsOpen = true;
+            RefreshManuals();
+        });
+        ChooseManualsCommand = new RelayCommand(ChooseManuals, () => !IsBuilding && !IsScanning);
+        StartManualsCommand = new AsyncRelayCommand(() => BuildAsync([], null, manuals), () => !IsBuilding && manuals != null);
         CancelCommand = new RelayCommand(() => cancel?.Cancel(), () => IsBuilding);
         SaveCommand = new RelayCommand(Save, () => !IsBuilding && HasLibrary);
         LoadCommand = new RelayCommand(ChooseFile, () => !IsBuilding);
@@ -97,6 +106,12 @@ public sealed class LibraryViewModel : PageViewModel
     public ICommand ScanIstaCommand { get; }
 
     public ICommand StartIstaCommand { get; }
+
+    public ICommand OpenManualsCommand { get; }
+
+    public ICommand ChooseManualsCommand { get; }
+
+    public ICommand StartManualsCommand { get; }
 
     public ICommand CancelCommand { get; }
 
@@ -141,7 +156,7 @@ public sealed class LibraryViewModel : PageViewModel
     static string Describe(LibraryFileInfo file) =>
         $"{string.Join(", ", file.Editions.Select(NameOf))} · {Megabytes(file.Size)} MB · {file.Written.ToString("d", Loc.Instance.Culture)}";
 
-    static string NameOf(LibraryEdition edition) => edition.IsIsta ? $"ISTA {edition.Version}" : $"WDS v{edition.Version}";
+    static string NameOf(LibraryEdition edition) => edition.IsIsta ? $"ISTA {edition.Version}" : edition.IsManuals ? Loc.T("Manuals.Name", edition.Version) : $"WDS v{edition.Version}";
 
     static string Megabytes(long bytes) => (bytes / 1e6).ToString("N0", Loc.Instance.Culture);
 
@@ -222,7 +237,7 @@ public sealed class LibraryViewModel : PageViewModel
         // It may be the one at the usual place, when another one was opened from elsewhere
         if (!IsSame(source, LibraryService.DefaultPath) && !await CopyAsync(source, LibraryService.DefaultPath, "Library.Load.Failed"))
             return;
-        isImportOpen = isIstaOpen = false;
+        isImportOpen = isIstaOpen = isManualsOpen = false;
         found = null;
         LibraryService.OpenDefault();
         RefreshFound();
@@ -349,6 +364,60 @@ public sealed class LibraryViewModel : PageViewModel
         }
     }
 
+    // ---- The PDF manuals -----------------------------------------------------------------------------------------
+
+    LibraryEdition? ManualsInLibrary => LibraryService.Library?.Editions.FirstOrDefault(e => e.IsManuals);
+
+    public bool HasManuals => ManualsInLibrary != null;
+
+    public string ManualsDone => ManualsInLibrary is { } edition ? Loc.T("Manuals.Done", edition.Version) : "";
+
+    /// <summary>Once they are in the library, reading them in again is only shown on request.</summary>
+    public bool ShowManualsImport => !HasManuals || isManualsOpen;
+
+    public bool HasManualsSource => manuals != null;
+
+    public string ManualsTitle => manuals == null ? "" : Loc.T(manuals.Discs.Count == 0 ? "Manuals.Found.Books" : manuals.Books.Count == 0 ? "Manuals.Found.Discs" : "Manuals.Found", manuals.Books.Count, manuals.Discs.Count);
+
+    public string ManualsFolder => manuals?.Root ?? "";
+
+    void RefreshManuals()
+    {
+        foreach (string name in new[] { nameof(HasManuals), nameof(ManualsDone), nameof(ShowManualsImport), nameof(HasManualsSource), nameof(ManualsTitle), nameof(ManualsFolder) })
+            OnPropertyChanged(name);
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    void ChooseManuals()
+    {
+        var dialog = new OpenFolderDialog { Title = Loc.T("Manuals.Choose") };
+        if (dialog.ShowDialog() == true)
+            _ = ScanManualsAsync(dialog.FolderName);
+    }
+
+    internal async Task ScanManualsAsync(string folder)
+    {
+        IsScanning = true;
+        Message = null;
+        try
+        {
+            var found = await Task.Run(() => ManualSource.Find(folder));
+            if (!found.IsEmpty)
+                manuals = found;
+            else
+                Show(Loc.T("Manuals.NothingFound"), error: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Show(ex.Message, error: true);
+        }
+        finally
+        {
+            IsScanning = false;
+            RefreshManuals();
+        }
+    }
+
     public bool IsScanning
     {
         get => isScanning;
@@ -415,7 +484,7 @@ public sealed class LibraryViewModel : PageViewModel
         Problems = [];
         if (LibraryService.Library is { } library)
         {
-            Editions = library.Editions.Select(e => new EditionRow(NameOf(e), Loc.T("Library.Edition", e.Date, library.Models.Count(m => m.Editions.Contains(e.Id))))).ToList();
+            Editions = library.Editions.Select(e => new EditionRow(NameOf(e), Loc.T(e.IsManuals ? "Library.Edition.Manuals" : "Library.Edition", e.Date, library.Models.Count(m => m.Editions.Contains(e.Id))))).ToList();
             var (documents, images) = library.Count();
             Summary = Loc.T("Library.Summary", documents.ToString("N0", Loc.Instance.Culture), images.ToString("N0", Loc.Instance.Culture), Megabytes(new FileInfo(library.FilePath).Length));
             Problems = library.Problems().Select(p => $"{Labels.Edition(p.Edition)}  {p.File}: " + p.Message switch
@@ -428,6 +497,7 @@ public sealed class LibraryViewModel : PageViewModel
         foreach (string name in new[] { nameof(HasLibrary), nameof(ShowImport), nameof(LibraryPath), nameof(LibraryError), nameof(Editions), nameof(Summary), nameof(Problems), nameof(HasProblems), nameof(ProblemsTitle) })
             OnPropertyChanged(name);
         RefreshIsta();
+        RefreshManuals();
         RefreshFound();
     }
 
@@ -472,8 +542,18 @@ public sealed class LibraryViewModel : PageViewModel
         OnPropertyChanged(nameof(HasSources));
     }
 
-    async Task BuildAsync(IReadOnlyList<WdsSource> chosen, IstaSource? chosenIsta)
+    async Task BuildAsync(IReadOnlyList<WdsSource> chosen, IstaSource? chosenIsta, ManualSource? chosenManuals = null)
     {
+        ManualImport? manualImport = null;
+        if (chosenManuals != null)
+        {
+            if (ManualReader.TryCreate() is not { } reader)
+            {
+                Show(Loc.T("Manuals.NoRecognition"), error: true);
+                return;
+            }
+            manualImport = new ManualImport(chosenManuals, reader);
+        }
         string target = LibraryService.CurrentPath;
         // What is there stays; an edition that is read in again is exchanged
         bool keep = HasLibrary;
@@ -493,19 +573,21 @@ public sealed class LibraryViewModel : PageViewModel
         {
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(target))!);
-            long needed = NeededPerEdition * chosen.Count + (chosenIsta == null ? 0 : NeededForIsta) + (keep ? new FileInfo(target).Length : 0);
+            long needed = NeededPerEdition * chosen.Count + (chosenIsta == null ? 0 : NeededForIsta) + (chosenManuals == null ? 0 : NeededForManuals) + (keep ? new FileInfo(target).Length : 0);
             if (drive.AvailableFreeSpace < needed)
             {
                 Show(Loc.T("Import.NoSpace", drive.Name, (needed / 1e9).ToString("N1", Loc.Instance.Culture)), error: true);
                 return;
             }
-            Log.Info($"Reading {string.Join(", ", [.. chosen.Select(s => "v" + s.Version), .. chosenIsta == null ? Array.Empty<string>() : ["ISTA " + chosenIsta.Version]])} into {target}, keep: {keep}");
+            Log.Info($"Reading {string.Join(", ", [.. chosen.Select(s => "v" + s.Version), .. chosenIsta == null ? Array.Empty<string>() : ["ISTA " + chosenIsta.Version], .. chosenManuals == null ? Array.Empty<string>() : [$"{chosenManuals.Books.Count} PDF books, {chosenManuals.Discs.Count} CDs"]])} into {target}, keep: {keep}");
             WiringLibrary.ReleaseFiles();
-            var result = await Task.Run(() => LibraryBuilder.Build(target, chosen, chosenIsta, keep, report, token), token);
+            var result = await Task.Run(() => LibraryBuilder.Build(target, chosen, chosenIsta, keep, report, token, manualImport), token);
             Log.Info($"Library built: {result.Documents} documents, {result.Images} pictures, {result.Problems.Count} problems, {result.Duration:mm\\:ss}");
-            isImportOpen = isIstaOpen = false;
+            isImportOpen = isIstaOpen = isManualsOpen = false;
             if (chosenIsta != null)
                 ista = null;
+            if (chosenManuals != null)
+                manuals = null;
             LibraryService.OpenCurrent();
             Sources.Clear();
             OnPropertyChanged(nameof(HasSources));
@@ -534,6 +616,8 @@ public sealed class LibraryViewModel : PageViewModel
         BuildPhase.Documents => Loc.T("Import.Phase.Documents", p.Version, p.Done.ToString("N0", Loc.Instance.Culture), p.Total.ToString("N0", Loc.Instance.Culture)),
         BuildPhase.Images => Loc.T("Import.Phase.Images", p.Version, p.Done.ToString("N0", Loc.Instance.Culture), p.Total.ToString("N0", Loc.Instance.Culture)),
         BuildPhase.Films => Loc.T("Import.Phase.Films", p.Version, p.Done + 1, p.Total),
+        BuildPhase.Pages => p.Done == 0 ? Loc.T("Import.Phase.Pages.Start") : Loc.T("Import.Phase.Pages", p.Done.ToString("N0", Loc.Instance.Culture)),
+        BuildPhase.Storing => Loc.T("Import.Phase.Storing", p.Done + 1, p.Total),
         _ => Loc.T("Import.Phase.Index"),
     };
 

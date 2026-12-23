@@ -1,8 +1,8 @@
+using BimmerDock.Ista;
 using ESeriesWiring.Core.Diagrams;
 using ESeriesWiring.Core.Documents;
 using ESeriesWiring.Core.Ista;
 using ESeriesWiring.Core.Library;
-using ESeriesWiring.Core.Vehicles;
 using ESeriesWiring.Core.Wds;
 using Microsoft.Data.Sqlite;
 using static ESeriesWiring.Tests.MadeUpIsta;
@@ -234,6 +234,19 @@ public sealed class IstaTests : IDisposable
     }
 
     [Fact]
+    public void A_document_for_cars_from_a_certain_day_is_there()
+    {
+        wds.Build();
+        var library = Add(MakeIsta());
+        var car = Car(library, "e84");
+        VehicleFilter e84 = new() { Chassis = ["E84"] };
+        var node = car.FindDocument("HI_DAY")!;
+        // Until 02/2012, in the month of the change, and later
+        Assert.Equal([false, true, true], new[] { 2, 3, 4 }.Select(month => car.Applies(node, e84 with { BuildMonth = new DateOnly(2012, month, 1) })));
+        Assert.Null(Car(library, "e87").FindDocument("HI_DAY"));
+    }
+
+    [Fact]
     public void The_bus_diagrams_have_a_folder_of_their_own()
     {
         wds.Build();
@@ -410,7 +423,9 @@ public sealed class IstaTests : IDisposable
         var version = library.GetVersions("FB_A1").Single();
         var page = library.ReadDocument(version);
         Assert.Equal("How the test unit works", page.Title);
-        Assert.NotNull(library.ReadImage(Assert.Single(page.Images), version.Edition));
+        Assert.NotNull(library.ReadImage(Assert.Single(page.Images.Distinct()), version.Edition));
+        // It is in two places, and in neither of them the page shows a gap
+        Assert.Equal(2, page.Images.Count());
 
         string file = Path.Combine(wds.Folder, "film.mp4");
         Assert.True(library.ExtractVideo(Assert.Single(page.Videos), file));

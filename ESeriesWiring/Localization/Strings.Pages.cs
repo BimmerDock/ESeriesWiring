@@ -92,6 +92,7 @@ static partial class Strings
         ("Series.5", "5 Series", "5-ös sorozat"),
         ("Series.6", "6 Series", "6-os sorozat"),
         ("Series.7", "7 Series", "7-es sorozat"),
+        ("Series.8", "8 Series", "8-as sorozat"),
     ];
 
     static readonly (string Key, string En, string Hu)[] Workspace =
@@ -108,6 +109,7 @@ static partial class Strings
 
         ("Edition.All", "All", "Minden"),
         ("Edition.All.Tip", "The newest version of everything, and what only one of the editions has", "Mindenből a legújabb változat, és az is, ami csak az egyik kiadásban van meg"),
+        ("Edition.Manuals.Tip", "Only the old factory manuals (PDF)", "Csak a régi gyári kézikönyvek (PDF)"),
         ("Edition.One.Tip", "Only the edition of {0}", "Csak a {0}-i kiadás"),
         ("Tree.Collapse", "Close all folders and clear the search", "Minden mappa bezárása és a keresés törlése"),
         ("Tree.Hide", "Hide the list (Ctrl+B)", "Lista elrejtése (Ctrl+B)"),
@@ -148,6 +150,9 @@ static partial class Strings
             "A címében nincs benne, amit keresel, de a rajzon vagy a szövegben igen. Megnyitáskor a rajzon sárgával kiemeljük."),
 
         ("Tab.Close", "Close (Ctrl+W)", "Bezárás (Ctrl+W)"),
+        ("Sheets.Page", "Page {0} / {1}", "{0}. oldal / {1}"),
+        ("Sheets.Next", "Next page (Page Down)", "Következő oldal (Page Down)"),
+        ("Sheets.Previous", "Previous page (Page Up)", "Előző oldal (Page Up)"),
         ("Tool.Back", "Back (Alt+Left)", "Vissza (Alt+Balra)"),
         ("Tool.Forward", "Forward (Alt+Right)", "Előre (Alt+Jobbra)"),
         ("Tool.Find", "Find in the diagram", "Keresés a rajzon"),
@@ -163,10 +168,12 @@ static partial class Strings
         ("Print.Whole", "Everything on one page", "A teljes rajz egy lapra"),
         ("Print.Visible", "Only what is in the window now", "Csak a most látható, felnagyított rész"),
         ("Print.Pages4", "Enlarged, up to 4 pages (2 × 2)", "Nagyban, legfeljebb 4 lapra (2 × 2)"),
+        ("Print.AllSheets", "All {0} pages of this chapter", "A fejezet mind a {0} oldala"),
         ("Print.Pages9", "Enlarged, up to 9 pages (3 × 3)", "Nagyban, legfeljebb 9 lapra (3 × 3)"),
 
         ("Doc.Same", "the same: {0}", "azonos: {0}"),
         ("Doc.Only", "only {0}", "csak {0} van meg"),
+        ("Doc.Manual", "factory manual for the US market (PDF)", "gyári kézikönyv az amerikai piacra (PDF)"),
         ("Doc.InWds", "in {0}", "a {0}-ben"),
         ("Doc.InIsta", "in ISTA", "az ISTA-ban"),
         ("Doc.Comparing", "comparing the versions…", "változatok összehasonlítása…"),
@@ -220,6 +227,7 @@ static partial class Strings
     [
         ("Library.Content", "LIBRARY", "KÖNYVTÁR"),
         ("Library.Edition", "from {0}, {1} car groups", "{0}, {1} autótípus"),
+        ("Library.Edition.Manuals", "{1} car groups", "{1} autótípus"),
         ("Library.Summary", "{0} documents, {1} pictures, {2} MB", "{0} dokumentum, {1} kép, {2} MB"),
         ("Library.Save", "Save to a file…", "Mentés fájlba…"),
         ("Library.Save.Done", "Saved:\n{0}\nOn the other PC, start the app and load this file in the settings.", "Elmentve:\n{0}\nA másik gépen indítsd el az appot, és a Beállításokban töltsd be ezt a fájlt."),
@@ -272,6 +280,9 @@ static partial class Strings
         ("Import.Phase.Documents", "{0}: descriptions {1} / {2}", "{0}: leírások {1} / {2}"),
         ("Import.Phase.Images", "{0}: pictures {1} / {2}", "{0}: képek {1} / {2}"),
         ("Import.Phase.Films", "{0}: films {1} / {2}", "{0}: videók {1} / {2}"),
+        ("Import.Phase.Pages.Start", "Reading the manuals…", "Kézikönyvek beolvasása…"),
+        ("Import.Phase.Pages", "Recognising the text of the manuals: {0} pages done", "Kézikönyvek szövegének felismerése: {0} oldal kész"),
+        ("Import.Phase.Storing", "Copying the manuals into the library: {0} / {1}", "Kézikönyvek másolása a könyvtárba: {0} / {1}"),
         ("Import.Phase.Index", "Building the search index…", "Kereső felépítése…"),
         ("Import.Done", "Done in {0} minutes. Choose a car on the first page.", "Kész, {0} perc alatt. Válassz autót az első oldalon."),
         ("Import.Cancelled", "Cancelled. The library is as it was before.", "Megszakítva. A könyvtár olyan maradt, amilyen volt."),
@@ -287,6 +298,23 @@ static partial class Strings
         ("Ista.Choose", "The folder of ISTA (or one above it)", "Az ISTA mappája (vagy egy felette lévő)"),
         ("Ista.Incomplete", "– incomplete, missing: {0}", "– hiányos, ez nincs meg: {0}"),
         ("Ista.NothingFound", "No ISTA found there. Choose the folder that contains “SQLiteDBs” and “TesterGui”.", "Nem találtam ISTA-t. Azt a mappát válaszd ki, amelyikben az „SQLiteDBs” és a „TesterGui” van."),
+
+        ("Manuals.Title", "OLD FACTORY MANUALS (PDF)", "RÉGI GYÁRI KÉZIKÖNYVEK (PDF)"),
+        ("Manuals.Text", "WDS begins with the E38. For the E23, E24, E28, E30, E31, E32, E34 and E36 (with Compact and Z3) there are the “Electrical Troubleshooting Manuals” of BMW of North America as PDF files, one for each model year, and the CDs “BMW Technical Documentation”. If you have them, the app sorts them by car, year and chapter, and recognises the text of the scanned pages, so that you can search in them. They are only read, and only needed once. It takes about 40 minutes, and about 1.4 GB are added.",
+            "A WDS az E38-cal kezdődik. Az E23, E24, E28, E30, E31, E32, E34 és E36 (Compact és Z3 is) autókhoz a BMW észak-amerikai „Electrical Troubleshooting Manual” könyvei vannak meg PDF-ben, évjáratonként egy, és a „BMW Technical Documentation” CD-k. Ha megvannak neked, az app autó, évjárat és fejezet szerint rendezi őket, és felismeri a beszkennelt oldalak szövegét, hogy keresni is lehessen bennük. Az app csak olvassa őket, és csak egyszer kellenek. Kb. 40 perc, és kb. 1,4 GB-tal lesz nagyobb a könyvtár."),
+        ("Manuals.Name", "PDF manuals {0}", "PDF-kézikönyvek {0}"),
+        ("Manuals.Done", "The PDF manuals ({0}) are in the library", "A PDF-kézikönyvek ({0}) a könyvtárban vannak"),
+        ("Manuals.ReadAgain", "Read them in again…", "Beolvasás újra…"),
+        ("Manuals.Start", "Add to the library", "Hozzáadás a könyvtárhoz"),
+        ("Manuals.ChooseFolder", "Choose folder…", "Mappa kiválasztása…"),
+        ("Manuals.Choose", "The folder with the PDF manuals (or one above it)", "A PDF-kézikönyvek mappája (vagy egy felette lévő)"),
+        ("Manuals.Found", "{0} books, {1} CD(s)", "{0} könyv, {1} CD"),
+        ("Manuals.Found.Books", "{0} books", "{0} könyv"),
+        ("Manuals.Found.Discs", "{1} CD(s)", "{1} CD"),
+        ("Manuals.NothingFound", "No manuals found there. The books are called e30_88.pdf or e34_91.pdf, the CDs have a tech_doc.pdf or startcd.pdf.",
+            "Nem találtam kézikönyvet. A könyvek neve pl. e30_88.pdf vagy e34_91.pdf, a CD-ken tech_doc.pdf vagy startcd.pdf van."),
+        ("Manuals.NoRecognition", "Windows has no text recognition for Latin script. Add English in the settings of Windows: Time & language → Language.",
+            "A Windowsban nincs latin betűs szövegfelismerés. Add hozzá az angolt a Windows beállításaiban: Idő és nyelv → Nyelv."),
     ];
 
     static readonly (string Key, string En, string Hu)[] Settings =

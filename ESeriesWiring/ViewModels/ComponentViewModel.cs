@@ -1,6 +1,6 @@
 using System.Windows.Media;
+using BimmerDock.Ista;
 using ESeriesWiring.Core.Library;
-using ESeriesWiring.Core.Vehicles;
 using ESeriesWiring.Core.Wds;
 using ESeriesWiring.Localization;
 using ESeriesWiring.Mvvm;

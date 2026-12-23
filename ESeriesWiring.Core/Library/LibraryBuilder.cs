@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using BimmerDock.Ista;
 using ESeriesWiring.Core.Diagrams;
 using ESeriesWiring.Core.Documents;
 using ESeriesWiring.Core.Ista;
@@ -19,6 +20,10 @@ public enum BuildPhase
     Documents,
     Images,
     Films,
+    /// <summary>The pages of the PDF manuals are recognised.</summary>
+    Pages,
+    /// <summary>The PDF files are copied into the library.</summary>
+    Storing,
     Index,
 }
 
@@ -32,7 +37,7 @@ public sealed record BuildProblem(int Edition, string File, string Message);
 public sealed record BuildResult(int Documents, int Images, IReadOnlyList<BuildProblem> Problems, TimeSpan Duration);
 
 /// <summary>
-/// Reads WDS editions and ISTA into a library file. Works on a temporary file next to the target, which only replaces the target
+/// Reads WDS editions, ISTA and the old PDF manuals into a library file. Works on a temporary file next to the target, which only replaces the target
 /// when everything is done: a cancelled or failed import leaves the old library as it was. The folders of the originals are only read.
 /// </summary>
 public static partial class LibraryBuilder
@@ -40,7 +45,7 @@ public static partial class LibraryBuilder
     const string TemporarySuffix = ".building";
 
     /// <param name="keep">Add to the existing library instead of replacing it; an edition it already has is read again.</param>
-    public static BuildResult Build(string target, IReadOnlyList<WdsSource> sources, IstaSource? ista, bool keep, IProgress<BuildProgress>? progress, CancellationToken cancel)
+    public static BuildResult Build(string target, IReadOnlyList<WdsSource> sources, IstaSource? ista, bool keep, IProgress<BuildProgress>? progress, CancellationToken cancel, ManualImport? manuals = null)
     {
         var started = DateTime.UtcNow;
         string temporary = target + TemporarySuffix;
@@ -52,7 +57,7 @@ public static partial class LibraryBuilder
                 File.Copy(target, temporary);
             BuildResult result;
             using (var connection = LibraryFormat.Open(temporary, SqliteOpenMode.ReadWriteCreate, pooled: false))
-                result = new Job(connection, sources, ista, progress, cancel).Run(create: !keep);
+                result = new Job(connection, sources, ista, manuals, progress, cancel).Run(create: !keep);
             File.Move(temporary, target, overwrite: true);
             return result with { Duration = DateTime.UtcNow - started };
         }
@@ -67,14 +72,14 @@ public static partial class LibraryBuilder
     {
         using var connection = LibraryFormat.Open(library, SqliteOpenMode.ReadWrite, pooled: false);
         using var transaction = connection.BeginTransaction();
-        bool added = new Job(connection, [source], null, null, CancellationToken.None).ReadLegend(source);
+        bool added = new Job(connection, [source], null, null, null, CancellationToken.None).ReadLegend(source);
         transaction.Commit();
         return added;
     }
 
     sealed record Prepared(string Name, byte[] Hash, byte[] Data, string Title = "", string Body = "", DocKind Kind = DocKind.Other, string[]? Codes = null, string? Problem = null);
 
-    sealed partial class Job(SqliteConnection connection, IReadOnlyList<WdsSource> sources, IstaSource? ista, IProgress<BuildProgress>? progress, CancellationToken cancel)
+    sealed partial class Job(SqliteConnection connection, IReadOnlyList<WdsSource> sources, IstaSource? ista, ManualImport? manuals, IProgress<BuildProgress>? progress, CancellationToken cancel)
     {
         readonly List<BuildProblem> problems = [];
         int documents, images, current;
@@ -83,9 +88,9 @@ public static partial class LibraryBuilder
         {
             Execute("PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -200000;");
             if (create)
-                Execute($"PRAGMA page_size = 8192; PRAGMA application_id = {LibraryFormat.ApplicationId}; PRAGMA user_version = {LibraryFormat.Version};" + LibraryFormat.Schema + LibraryFormat.Added);
+                Execute($"PRAGMA page_size = 8192; PRAGMA application_id = {LibraryFormat.ApplicationId}; PRAGMA user_version = {LibraryFormat.VersionWithoutManuals};" + LibraryFormat.Schema + LibraryFormat.Added);
             else if ((long)Scalar(Command("PRAGMA user_version"))! < 2)
-                Execute($"PRAGMA user_version = {LibraryFormat.Version};" + LibraryFormat.Added);
+                Execute($"PRAGMA user_version = {LibraryFormat.VersionWithoutManuals};" + LibraryFormat.Added);
             using var transaction = connection.BeginTransaction();
             foreach (var source in sources)
             {
@@ -97,7 +102,12 @@ public static partial class LibraryBuilder
                 ReadIsta(ista);
                 current++;
             }
-            Report(current > sources.Count ? NameOf(ista!) : NameOf(sources[^1]), BuildPhase.Index, 0, 1);
+            if (manuals != null)
+            {
+                ReadManuals(manuals);
+                current++;
+            }
+            Report("", BuildPhase.Index, 0, 1);
             IndexEntries();
             RemoveOrphans();
             transaction.Commit();
@@ -368,14 +378,23 @@ public static partial class LibraryBuilder
             foreach (var group in trees.GroupBy(t => t.Code))
             {
                 cancel.ThrowIfCancellationRequested();
-                var wds = group.Where(t => t.Edition != IstaSource.Edition).ToList();
-                var fromIsta = group.FirstOrDefault(t => t.Edition == IstaSource.Edition).Root;
-                var tree = wds.Count == 0 ? fromIsta! : wds[0].Root;
+                var wds = group.Where(t => t.Edition is not (LibraryEdition.Ista or LibraryEdition.Manuals)).ToList();
+                var fromIsta = group.FirstOrDefault(t => t.Edition == LibraryEdition.Ista).Root;
+                var fromManuals = group.FirstOrDefault(t => t.Edition == LibraryEdition.Manuals).Root;
+                var tree = wds.Count > 0 ? wds[0].Root : fromIsta ?? fromManuals!;
                 foreach (var older in wds.Skip(1))
                     tree = TreeMerger.Merge(tree, wds[0].Edition, older.Root, older.Edition);
+                bool isJoint = wds.Count > 0 && fromIsta != null || tree != fromManuals && fromManuals != null;
                 if (wds.Count > 0 && fromIsta != null)
-                {
                     tree = IstaMerger.Merge(tree, fromIsta, key => fits.GetValueOrDefault(key));
+                if (tree != fromManuals && fromManuals != null)
+                {
+                    var folder = new WdsNode { Name = ManualFolder, Edition = LibraryEdition.Manuals };
+                    folder.Children.AddRange(fromManuals.Children);
+                    tree.Children.Add(folder);
+                }
+                if (isJoint)
+                {
                     Run(insertTree, group.Key, LibraryFormat.Joint, LibraryFormat.Pack(LibraryFormat.WriteTree(tree)));
                 }
                 foreach (var node in tree.Descendants().Where(n => n.IsDocument || n.Code != null).DistinctBy(n => (n.Code, n.DocKey, n.Name)))
@@ -394,13 +413,15 @@ public static partial class LibraryBuilder
         }
 
         /// <summary>The share of each phase in the time an edition takes.</summary>
-        static readonly double[] Shares = [0.02, 0.46, 0.21, 0.31, 0, 0], IstaShares = [0.25, 0.35, 0.15, 0.2, 0.05, 0];
+        static readonly double[] Shares = [0.02, 0.46, 0.21, 0.31, 0, 0, 0, 0], IstaShares = [0.25, 0.35, 0.15, 0.2, 0.05, 0, 0, 0], ManualShares = [0.02, 0, 0, 0, 0, 0.93, 0.05, 0];
 
-        void Report(string name, BuildPhase phase, int done, int total)
+        void Report(string name, BuildPhase phase, int done, int total) => Report(name, phase, done, total, total == 0 ? 1 : (double)done / total);
+
+        void Report(string name, BuildPhase phase, int done, int total, double share)
         {
-            double[] shares = current < sources.Count ? Shares : IstaShares;
-            double within = shares.Take((int)phase).Sum() + shares[(int)phase] * (total == 0 ? 1 : (double)done / total);
-            double fraction = phase == BuildPhase.Index ? 0.97 : 0.97 * (current + within) / (sources.Count + (ista == null ? 0 : 1));
+            double[] shares = current < sources.Count ? Shares : current == sources.Count && ista != null ? IstaShares : ManualShares;
+            double within = shares.Take((int)phase).Sum() + shares[(int)phase] * share;
+            double fraction = phase == BuildPhase.Index ? 0.97 : 0.97 * (current + within) / (sources.Count + (ista == null ? 0 : 1) + (manuals == null ? 0 : 1));
             progress?.Report(new BuildProgress(name, phase, done, total, Math.Min(fraction, 1)));
         }
 

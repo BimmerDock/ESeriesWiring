@@ -1,5 +1,5 @@
+using BimmerDock.Ista;
 using ESeriesWiring.Core.Library;
-using ESeriesWiring.Core.Vehicles;
 using ESeriesWiring.Core.Wds;
 
 namespace ESeriesWiring.Tests;

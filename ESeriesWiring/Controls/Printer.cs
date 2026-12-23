@@ -4,6 +4,8 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using ESeriesWiring.Core.Diagrams;
+using ESeriesWiring.Core.Manuals;
+using ESeriesWiring.ViewModels;
 
 namespace ESeriesWiring.Controls;
 
@@ -20,8 +22,46 @@ static class Printer
 
     public static void Print(ImageSource picture, PrintExtent extent, Rect visible, string title)
     {
-        var whole = new Rect(0, 0, picture.Width, picture.Height);
+        Print(picture, new Rect(0, 0, picture.Width, picture.Height), extent, visible, title);
+    }
+
+    /// <param name="whole">The size of the picture, in the units of <paramref name="visible"/>.</param>
+    public static void Print(ImageSource picture, Rect whole, PrintExtent extent, Rect visible, string title)
+    {
         PrintDrawing(new ImageDrawing(picture, whole), extent == PrintExtent.Visible ? visible : whole, Side(extent), title, []);
+    }
+
+    /// <summary>All pages of a manual's chapter, each on a sheet of its own.</summary>
+    public static void Print(SheetsViewModel sheets, string title)
+    {
+        var dialog = new PrintDialog();
+        var first = sheets.Sheets.Pages[0];
+        dialog.PrintTicket.PageOrientation = ManualPage.Width > first.Height ? PageOrientation.Landscape : PageOrientation.Portrait;
+        if (dialog.ShowDialog() == true)
+            dialog.PrintDocument(new SheetPages(sheets, new Size(dialog.PrintableAreaWidth, dialog.PrintableAreaHeight), title), title);
+    }
+
+    /// <summary>Draws the scans one after the other as the printer asks for them: a chapter can have sixty.</summary>
+    internal sealed class SheetPages(SheetsViewModel sheets, Size paper, string title) : DocumentPaginator
+    {
+        public override bool IsPageCountValid => true;
+
+        public override int PageCount => sheets.Count;
+
+        public override Size PageSize
+        {
+            get => paper;
+            set { }
+        }
+
+        public override IDocumentPaginatorSource? Source => null;
+
+        public override DocumentPage GetPage(int number)
+        {
+            var area = new Rect(0, 0, ManualPage.Width, sheets.Sheets.Pages[number].Height);
+            var picture = Task.Run(() => sheets.RenderAsync(number)).GetAwaiter().GetResult();
+            return new Pages(new ImageDrawing(picture, area), area, paper, 1, $"{title}, {number + 1} / {PageCount}", []).GetPage(0);
+        }
     }
 
     static int Side(PrintExtent extent) => extent switch

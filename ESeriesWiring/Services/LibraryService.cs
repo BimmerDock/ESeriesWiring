@@ -31,7 +31,7 @@ public static class LibraryService
             {
                 Library = WiringLibrary.Open(CurrentPath);
                 Library.Prepare();
-                Log.Info($"Library opened: {string.Join(", ", Library.Editions.Select(e => (e.IsIsta ? "ISTA " : "v") + e.Version))}, {Library.Models.Count} models");
+                Log.Info($"Library opened: {string.Join(", ", Library.Editions.Select(e => (e.IsIsta ? "ISTA " : e.IsManuals ? "PDF " : "v") + e.Version))}, {Library.Models.Count} models");
             }
             catch (Exception ex) when (ex is LibraryFormatException or SqliteException or IOException or UnauthorizedAccessException)
             {

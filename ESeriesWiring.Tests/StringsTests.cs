@@ -62,6 +62,6 @@ public partial class StringsTests
     private static partial Regex XamlKey();
 
     // Every string literal shaped like a key of one of the areas
-    [GeneratedRegex(@"""((?:App|Nav|Shell|Common|Update|Error|Kind|Wire|Cars?|Series|Workspace|Edition|Tree|Filter|Search|Tab|Tool|Print|Legend|Help|Doc|Component|Follow|Library|Import|Ista|Video|Settings|About)\.[\w.]+)""")]
+    [GeneratedRegex(@"""((?:App|Nav|Shell|Common|Update|Error|Kind|Wire|Cars?|Series|Workspace|Edition|Tree|Filter|Search|Tab|Tool|Print|Legend|Help|Doc|Component|Follow|Library|Import|Ista|Manuals|Sheets|Video|Settings|About)\.[\w.]+)""")]
     private static partial Regex CodeKey();
 }

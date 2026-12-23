@@ -2,9 +2,9 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml;
+using BimmerDock.Ista;
 using ESeriesWiring.Core.Documents;
 using ESeriesWiring.Core.Ista;
-using ESeriesWiring.Core.Vehicles;
 using ESeriesWiring.Core.Wds;
 
 namespace ESeriesWiring.Core.Library;
@@ -21,7 +21,7 @@ public static partial class LibraryBuilder
         {
             string name = NameOf(source);
             Report(name, BuildPhase.Models, 0, 1);
-            StartEdition(IstaSource.Edition, source.Version, "ISTA", source.Date, "en");
+            StartEdition(LibraryEdition.Ista, source.Version, "ISTA", source.Date, "en");
             Execute("DELETE FROM fit; DELETE FROM document_fit; DELETE FROM video;" + LibraryFormat.Vins + LibraryFormat.Equipment);
 
             var index = IstaIndex.Read(source, IstaModels.All.SelectMany(m => m.Chassis).ToHashSet(), cancel);
@@ -45,30 +45,30 @@ public static partial class LibraryBuilder
             var wanted = trees.Values.SelectMany(t => t.Descendants()).Where(n => n.IsDocument).Select(n => n.DocKey!)
                 .Concat(wdsTrees.Values.SelectMany(d => d)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var chosen = index.Documents.Where(d => wanted.Contains(d.Key)).ToList();
-            var pictures = IstaIndex.ReadPictures(source, chosen.Where(d => d.Kind != DocKind.Diagram).Select(d => d.Control).ToHashSet(), cancel);
+            var pictures = IstaPictures.Read(source, chosen.Where(d => d.Kind != DocKind.Diagram).Select(d => d.Control).ToHashSet(), cancel);
 
             using var contents = new IstaContents(source);
             var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var codes = new ConcurrentDictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
             var used = new ConcurrentDictionary<string, long>();
-            ReadDocuments(IstaSource.Edition, name, BuildPhase.Diagrams, chosen.Where(d => d.Kind == DocKind.Diagram).ToList(), document =>
+            ReadDocuments(LibraryEdition.Ista, name, BuildPhase.Diagrams, chosen.Where(d => d.Kind == DocKind.Diagram).ToList(), document =>
             {
                 string svg = contents.ReadText(document.Text) ?? throw new InvalidDataException("missing");
                 var prepared = PrepareDiagram(document.Key, svg, SHA256.HashData(Encoding.UTF8.GetBytes(svg)), document.Kind);
                 codes[document.Key] = prepared.Codes ?? [];
                 return prepared with { Title = document.Title };
             }, d => d.Key, found);
-            ReadDocuments(IstaSource.Edition, name, BuildPhase.Documents, chosen.Where(d => d.Kind != DocKind.Diagram).ToList(), document =>
+            ReadDocuments(LibraryEdition.Ista, name, BuildPhase.Documents, chosen.Where(d => d.Kind != DocKind.Diagram).ToList(), document =>
             {
                 string page = contents.ReadText(document.Text) ?? throw new InvalidDataException("missing");
                 var own = pictures[document.Control].DistinctBy(p => p.Link).ToList();
-                page = IstaPageReader.Prepare(page, own.Select(p => (p.Link, p.Name)));
+                page = IstaPageReader.Prepare(page, own.Select(p => (p.Link, NameOf(p))));
                 try
                 {
                     var read = IstaPageReader.Read(page);
                     foreach (string picture in read.Images.Concat(read.Videos))
                     {
-                        if (own.FirstOrDefault(p => p.Name == picture) is { } known)
+                        if (own.FirstOrDefault(p => NameOf(p) == picture) is { } known)
                             used[picture] = known.Id;
                     }
                     return new Prepared(document.Key, SHA256.HashData(Encoding.UTF8.GetBytes(page)), LibraryFormat.Pack(page), document.Title,
@@ -81,7 +81,7 @@ public static partial class LibraryBuilder
             }, d => d.Key, found);
 
             var images = used.Where(u => !DocVideo.IsVideo(u.Key)).ToList();
-            ReadImages(IstaSource.Edition, name, images, image =>
+            ReadImages(LibraryEdition.Ista, name, images, image =>
             {
                 byte[] data = contents.ReadStream(image.Value) ?? throw new InvalidDataException("missing");
                 return new Prepared(image.Key, SHA256.HashData(data), data);
@@ -99,20 +99,23 @@ public static partial class LibraryBuilder
             StoreVins(source);
         }
 
+        /// <summary>What a picture or film is called in the library.</summary>
+        static string NameOf(IstaPicture picture) => $"ista{picture.Id}{picture.Film}";
+
         /// <returns>The numbers of the fits that are in the library.</returns>
         IReadOnlyCollection<int> StoreIndex(IstaIndex index, Dictionary<string, WdsNode> trees, HashSet<string> found)
         {
             using (var insert = Command("INSERT INTO tree VALUES ($code, $edition, $data)", "$code", "$edition", "$data"))
             {
                 foreach (var (code, tree) in trees)
-                    Run(insert, code, IstaSource.Edition, LibraryFormat.Pack(LibraryFormat.WriteTree(tree)));
+                    Run(insert, code, LibraryEdition.Ista, LibraryFormat.Pack(LibraryFormat.WriteTree(tree)));
             }
             using (var insert = Command("INSERT INTO model VALUES ($code, $edition, $position, $tree, $series, $chassis, $from, $to, NULL)",
                 "$code", "$edition", "$position", "$tree", "$series", "$chassis", "$from", "$to"))
             {
                 int position = 0;
                 foreach (var m in IstaModels.All.Where(m => trees.ContainsKey(m.Tree)))
-                    Run(insert, m.Code, IstaSource.Edition, position++, m.Tree, m.Series, string.Join(' ', m.Chassis), m.From, m.To);
+                    Run(insert, m.Code, LibraryEdition.Ista, position++, m.Tree, m.Series, string.Join(' ', m.Chassis), m.From, m.To);
             }
             // The index has the rules of many pages that are not for these cars at all
             var used = trees.Values.SelectMany(t => t.Descendants()).Select(n => n.Fit).Concat(index.Documents.Where(d => found.Contains(d.Key)).Select(d => d.Fit)).ToHashSet();
@@ -175,7 +178,7 @@ public static partial class LibraryBuilder
                 if (contents.ReadStream(films[i].Value) is { } data)
                     Run(insert, films[i].Key, data);
                 else
-                    AddProblem(IstaSource.Edition, films[i].Key, "missing");
+                    AddProblem(LibraryEdition.Ista, films[i].Key, "missing");
             }
         }
 
@@ -183,7 +186,7 @@ public static partial class LibraryBuilder
         Dictionary<string, HashSet<string>> ReadWdsDocuments()
         {
             var result = new Dictionary<string, HashSet<string>>();
-            using var select = Command($"SELECT code, edition, data FROM tree WHERE edition NOT IN ({LibraryFormat.Joint}, {IstaSource.Edition})");
+            using var select = Command($"SELECT code, edition, data FROM tree WHERE edition NOT IN ({LibraryFormat.Joint}, {LibraryEdition.Manuals}, {LibraryEdition.Ista})");
             using var reader = select.ExecuteReader();
             while (reader.Read())
             {

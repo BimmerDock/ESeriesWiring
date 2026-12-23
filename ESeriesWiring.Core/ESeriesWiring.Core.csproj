@@ -5,8 +5,6 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <!-- For the file system that SQLite reads the cut up databases of ISTA with -->
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>ESeriesWiring.Core</RootNamespace>
     <Authors>BimmerDock</Authors>
     <Company>BimmerDock</Company>
@@ -14,9 +12,12 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- SQLite with "SQLite3 Multiple Ciphers": the index of ISTA is encrypted -->
-    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.16" />
-    <PackageReference Include="SQLite3MC.PCLRaw.bundle" Version="2.8.0" />
+    <!-- Reads the ISTA of the user, as in the other BimmerDock apps; brings SQLite along. What is wrong with it is put right there -->
+    <PackageReference Include="BimmerDock.Ista" Version="0.5.0" />
+    <!-- The tables of contents of the old PDF manuals; the pages themselves are drawn by Windows -->
+    <PackageReference Include="PDFsharp" Version="6.2.4" />
+    <!-- The one PDFsharp asks for has known vulnerabilities -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>

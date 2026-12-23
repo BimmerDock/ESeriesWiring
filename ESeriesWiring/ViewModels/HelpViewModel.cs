@@ -29,7 +29,7 @@ public sealed class HelpViewModel(LegendViewModel legend) : PageViewModel("Nav.H
         ]),
         ("Help.More",
         [
-            ("", "Help.Editions"), ("", "Help.Tabs"), ("", "Help.Library"),
+            ("", "Help.Editions"), ("", "Help.Manuals"), ("", "Help.Tabs"), ("", "Help.Library"),
         ]),
     ];
 
@@ -37,7 +37,7 @@ public sealed class HelpViewModel(LegendViewModel legend) : PageViewModel("Nav.H
     [
         ("Ctrl+K", "Help.Key.Search"), ("Ctrl+F", "Help.Key.Find"), ("Ctrl+B", "Help.Key.Tree"), ("Ctrl+P", "Help.Key.Print"), ("Ctrl+W", "Help.Key.Close"),
         ("Help.Keys.CtrlClick", "Help.Key.NewTab"), ("Help.Keys.Back", "Help.Key.Back"), ("+  −  0", "Help.Key.Zoom"), ("Help.Keys.DoubleClick", "Help.Key.DoubleClick"),
-        ("Esc", "Help.Key.Escape"), ("F1", "Help.Key.Help"),
+        ("Esc", "Help.Key.Escape"), ("Page Up / Page Down", "Help.Key.Sheet"), ("F1", "Help.Key.Help"),
     ];
 
     public LegendViewModel Legend { get; } = legend;

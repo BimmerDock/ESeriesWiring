@@ -1,7 +1,7 @@
 using System.Windows.Input;
 using System.Windows.Media;
+using BimmerDock.Ista;
 using ESeriesWiring.Core.Library;
-using ESeriesWiring.Core.Vehicles;
 using ESeriesWiring.Localization;
 using ESeriesWiring.Mvvm;
 using ESeriesWiring.Services;
@@ -152,13 +152,16 @@ public sealed class CarsViewModel : PageViewModel
     {
         var library = LibraryService.Library;
         Cars = library?.Models.OrderBy(m => m.Series, StringComparer.Ordinal).ThenBy(m => m.Chassis.FirstOrDefault(), StringComparer.Ordinal).ThenBy(m => m.From)
-            .Select(m => new CarCard(m, m.Editions.Count < library.Editions.Count)).ToList() ?? [];
+            .Select(m => new CarCard(m, m.Editions.Count(IsNoManual) < library.Editions.Count(e => !e.IsManuals))).ToList() ?? [];
         OnPropertyChanged(nameof(HasLibrary));
         OnPropertyChanged(nameof(SearchHint));
         OnPropertyChanged(nameof(LibraryError));
         OnPropertyChanged(nameof(Cars));
         UpdateRecent();
         _ = SearchAsync();
+
+        // The manuals only have the old cars: that is no reason to write the editions on all others
+        static bool IsNoManual(int edition) => edition != LibraryEdition.Manuals;
     }
 
     void UpdateRecent()
@@ -209,9 +212,9 @@ public sealed class CarsViewModel : PageViewModel
     /// <param name="isOther">Something else was found: then a text of seven characters is hardly a mistyped chassis number.</param>
     static VinResult? FindVin(WiringLibrary library, string text, bool isOther)
     {
-        if (Core.Vehicles.Vin.Parse(text) is not { } number)
+        if (BimmerDock.Ista.Vin.Parse(text) is not { } number)
             return null;
-        bool isShort = number.Length < Core.Vehicles.Vin.Length;
+        bool isShort = number.Length < BimmerDock.Ista.Vin.Length;
         if (library.FindCar(number) is not { } car)
         {
             return isShort && isOther ? null

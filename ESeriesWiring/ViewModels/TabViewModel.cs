@@ -1,9 +1,9 @@
 using System.Windows.Documents;
 using System.Windows.Media;
+using BimmerDock.Ista;
 using ESeriesWiring.Controls;
 using ESeriesWiring.Core.Diagrams;
 using ESeriesWiring.Core.Documents;
-using ESeriesWiring.Core.Ista;
 using ESeriesWiring.Core.Library;
 using ESeriesWiring.Core.Wds;
 using ESeriesWiring.Localization;
@@ -65,6 +65,9 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
 
     public ImageSource? Picture { get; private set; }
 
+    /// <summary>The pages of a PDF manual.</summary>
+    public SheetsViewModel? Sheets { get; private set; }
+
     /// <summary>Instead of the document: it is missing or damaged.</summary>
     public string? Problem { get; private set; }
 
@@ -93,7 +96,12 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
 
     public bool IsPicture => Picture != null;
 
-    public bool CanZoom => Problem == null && (IsDiagram || IsPicture || IsPage);
+    public bool IsSheets => Sheets != null;
+
+    /// <summary>There is a box for a text that is to be marked.</summary>
+    public bool CanFind => IsDiagram || IsSheets;
+
+    public bool CanZoom => Problem == null && (IsDiagram || IsPicture || IsPage || IsSheets);
 
     public bool CanGoBack => position > 0;
 
@@ -172,6 +180,7 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
     public void Refresh()
     {
         Describe();
+        Sheets?.Refresh();
         _ = CompareAsync();
     }
 
@@ -204,11 +213,13 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
 
         var contents = allVersions.GroupBy(v => v.ContentId).Select(g => g.ToList()).ToList();
         Versions = contents.Count > 1 ? contents.Select(c => new VersionChoice(this, c)).ToList() : [];
-        IsOldOnly = library.Editions.Count > 1 && allVersions.Count == 1 && allVersions[0].Edition != library.Editions[0].Id;
+        // The manuals are for their own model year, not older versions of something
+        bool isManual = allVersions is [{ Edition: LibraryEdition.Manuals }];
+        IsOldOnly = library.Editions.Count > 1 && !isManual && allVersions.Count == 1 && allVersions[0].Edition != library.Editions[0].Id;
         // What has changed is found out by CompareAsync
         IsChanged = false;
         versionTip = null;
-        VersionText = library.Editions.Count < 2 || allVersions.Count == 0 ? ""
+        VersionText = isManual ? Loc.T("Doc.Manual") : library.Editions.Count < 2 || allVersions.Count == 0 ? ""
             : contents.Count > 1 ? Loc.T("Doc.Comparing")
             : allVersions.Count == 1 ? Loc.T("Doc.Only", In(allVersions[0].Edition))
             : Loc.T("Doc.Same", string.Join(" = ", allVersions.Select(v => Labels.Edition(v.Edition))));
@@ -218,7 +229,7 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
     }
 
     /// <summary>"in ISTA", "a v15-ben"</summary>
-    static string In(int edition) => edition == IstaSource.Edition ? Loc.T("Doc.InIsta") : Loc.T("Doc.InWds", Labels.Edition(edition));
+    static string In(int edition) => edition == LibraryEdition.Ista ? Loc.T("Doc.InIsta") : Loc.T("Doc.InWds", Labels.Edition(edition));
 
     /// <summary>Says what the newest version has changed compared to the one before it.</summary>
     async Task CompareAsync()
@@ -273,11 +284,20 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
             return;
         if (version is not { } wanted)
         {
-            Set(null, null, null, Loc.T("Doc.Missing", node.DocKey!), false);
+            Set(problem: Loc.T("Doc.Missing", node.DocKey!));
             return;
         }
         try
         {
+            if (wanted.Edition == LibraryEdition.Manuals)
+            {
+                var sheets = new SheetsViewModel(library, await Task.Run(() => library.ReadSheets(wanted)));
+                if (ticket != loading)
+                    return;
+                Set(sheets: sheets);
+                await sheets.DrawAsync();
+                return;
+            }
             if (node.Kind == DocKind.Diagram)
             {
                 var diagram = await Task.Run(() =>
@@ -288,7 +308,7 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
                     return read;
                 });
                 if (ticket == loading)
-                    Set(diagram, null, null, null, false);
+                    Set(diagram);
                 return;
             }
             var (page, picture) = await Task.Run(() =>
@@ -300,31 +320,32 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
                 return;
             if (picture != null)
             {
-                Set(null, null, picture, null, page.IsTruncated);
+                Set(picture: picture, truncated: page.IsTruncated);
                 return;
             }
             var builder = new PageBuilder(name => Labels.Picture(library.ReadImage(name, wanted.Edition)),
                 code => Workspace.Car?.IsComponent(code) == true, Workspace.OpenCode,
                 clicked => Workspace.Enlarged = new EnlargedPicture(clicked, Title, Detail, null),
                 film => _ = Workspace.PlayAsync(film, Title));
-            Set(null, builder.Build(page), null, null, page.IsTruncated);
+            Set(page: builder.Build(page), truncated: page.IsTruncated);
         }
         catch (Exception ex) when (ex is System.Xml.XmlException or InvalidDataException or IOException or Microsoft.Data.Sqlite.SqliteException)
         {
             Log.Error($"{node.DocKey} cannot be shown", ex);
             if (ticket == loading)
-                Set(null, null, null, Loc.T("Doc.Damaged", node.DocKey!, ex.Message), false);
+                Set(problem: Loc.T("Doc.Damaged", node.DocKey!, ex.Message));
         }
     }
 
-    void Set(Diagram? diagram, FlowDocument? page, ImageSource? picture, string? problem, bool truncated)
+    void Set(Diagram? diagram = null, FlowDocument? page = null, ImageSource? picture = null, SheetsViewModel? sheets = null, string? problem = null, bool truncated = false)
     {
         Diagram = diagram;
         Page = page;
         Picture = picture;
+        Sheets = sheets;
         Problem = problem;
         IsTruncated = truncated;
-        foreach (string name in new[] { nameof(Diagram), nameof(Page), nameof(Picture), nameof(Problem), nameof(IsTruncated), nameof(IsDiagram), nameof(IsPage), nameof(IsPicture), nameof(CanZoom) })
+        foreach (string name in new[] { nameof(Diagram), nameof(Page), nameof(Picture), nameof(Sheets), nameof(Problem), nameof(IsTruncated), nameof(IsDiagram), nameof(IsPage), nameof(IsPicture), nameof(IsSheets), nameof(CanFind), nameof(CanZoom) })
             OnPropertyChanged(name);
         if (diagram != null && wire != null && wire.Diagram != diagram)
             SelectWire(WireMap.Of(diagram).Find(wire.Wire, anyColour: wire.DocKey == Node?.DocKey));

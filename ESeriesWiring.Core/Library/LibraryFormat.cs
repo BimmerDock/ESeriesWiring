@@ -12,9 +12,12 @@ static class LibraryFormat
     /// <summary>
     /// Raised when the tables change. An update of the app must not cost the user the library: add a step that converts
     /// the older one, since the WDS folders may be gone by then.
-    /// 2: ISTA (the cars a document is for, films, the joint tree).
+    /// 2: ISTA (the cars a document is for, films, the joint tree). 3: the PDF manuals.
     /// </summary>
-    public const int Version = 2;
+    public const int Version = 3;
+
+    /// <summary>What a library gets that has no manuals: older versions of the app can still read it.</summary>
+    public const int VersionWithoutManuals = 2;
 
     /// <summary>The oldest version that can still be read as it is. An import converts it, see <see cref="Added"/>.</summary>
     public const int OldestVersion = 1;
@@ -74,6 +77,13 @@ static class LibraryFormat
         DROP TABLE IF EXISTS type_option;
         CREATE TABLE equipment (kind INTEGER NOT NULL, code TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (kind, code)) WITHOUT ROWID;
         CREATE TABLE type_option (type TEXT NOT NULL PRIMARY KEY, month INTEGER NOT NULL, codes TEXT NOT NULL) WITHOUT ROWID;
+        """;
+
+    /// <summary>Like <see cref="Vins"/>: the PDF files, whose pages are drawn when they are looked at.</summary>
+    public static readonly string Manuals = $"""
+        PRAGMA user_version = {Version};
+        DROP TABLE IF EXISTS manual;
+        CREATE TABLE manual (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, data BLOB NOT NULL);
         """;
 
     public static SqliteConnection Open(string path, SqliteOpenMode mode, bool pooled = true)

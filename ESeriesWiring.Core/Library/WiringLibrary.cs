@@ -1,18 +1,28 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using BimmerDock.Ista;
 using ESeriesWiring.Core.Diagrams;
 using ESeriesWiring.Core.Documents;
 using ESeriesWiring.Core.Ista;
+using ESeriesWiring.Core.Manuals;
 using ESeriesWiring.Core.Vehicles;
 using ESeriesWiring.Core.Wds;
 using Microsoft.Data.Sqlite;
 
 namespace ESeriesWiring.Core.Library;
 
-/// <summary>An edition in the library: WDS 12 ("12.0", 09/2007) and 15 ("15.0", 03/2009), or ISTA ("4.59.40", 05/2026).</summary>
+/// <summary>An edition in the library: WDS 12 ("12.0", 09/2007) and 15 ("15.0", 03/2009), ISTA ("4.59.40", 05/2026), or the old PDF manuals ("1982–2000").</summary>
 public sealed record LibraryEdition(int Id, string Version, string Disc, string Date, string Language)
 {
-    public bool IsIsta => Id == IstaSource.Edition;
+    /// <summary>The number of ISTA among the editions: it is newer than every WDS.</summary>
+    public const int Ista = 100;
+
+    /// <summary>The number of the PDF manuals: they are older than every WDS. Which year they are for says their tree.</summary>
+    public const int Manuals = 1;
+
+    public bool IsIsta => Id == Ista;
+
+    public bool IsManuals => Id == Manuals;
 }
 
 /// <summary>A car of the library, with the editions that know it (newest first).</summary>
@@ -60,7 +70,7 @@ public sealed partial class WiringLibrary
         listed = typeOptions.Values.SelectMany(t => t.Codes).ToHashSet();
         // The newest edition describes a car; the order is that of its start page, cars only an older one has come last.
         // ISTA has neither pictures nor an order: it only counts for the cars that WDS does not know
-        var models = Query(connection, $"SELECT code, edition, tree, series, chassis, first_month, last_month, picture FROM model ORDER BY edition = {IstaSource.Edition}, edition DESC, position",
+        var models = Query(connection, $"SELECT code, edition, tree, series, chassis, first_month, last_month, picture FROM model ORDER BY edition IN ({LibraryEdition.Ista}, {LibraryEdition.Manuals}), edition DESC, position",
                 r => new LibraryModel(r.GetString(0), r.GetString(2), r.GetString(3), r.GetString(4).Split(' ', StringSplitOptions.RemoveEmptyEntries),
                     Text(r, 5), Text(r, 6), r.IsDBNull(7) ? null : (byte[])r[7], [r.GetInt32(1)]))
             .GroupBy(m => m.Code).Select(g => g.First() with { Editions = g.SelectMany(m => m.Editions).OrderDescending().ToArray() }).ToList();
@@ -123,7 +133,8 @@ public sealed partial class WiringLibrary
     public LibraryModel? ModelOf(VinCar car)
     {
         string month = car.BuildMonth.ToString("yyyy-MM", CultureInfo.InvariantCulture);
-        var models = Models.Where(m => m.Chassis.Contains(car.Chassis)).OrderByDescending(m => m.From ?? "", StringComparer.Ordinal).ToList();
+        string chassis = ManualModels.BodyOf(car.Chassis, car.Name) is { } body && Models.Any(m => m.Chassis.Contains(body)) ? body : car.Chassis;
+        var models = Models.Where(m => m.Chassis.Contains(chassis)).OrderByDescending(m => m.From ?? "", StringComparer.Ordinal).ToList();
         return models.Find(m => string.CompareOrdinal(m.From ?? "", month) <= 0) ?? models.LastOrDefault();
     }
 
@@ -247,6 +258,17 @@ public sealed partial class WiringLibrary
 
     public WdsDocument ReadDocument(DocVersion version) =>
         ReadContent(version.ContentId) is var text && IstaPageReader.IsIstaPage(text) ? IstaPageReader.Read(text) : HtmlDocumentReader.Read(text);
+
+    /// <summary>The pages of a document from the PDF manuals (those of the edition <see cref="LibraryEdition.Manuals"/>).</summary>
+    /// <exception cref="InvalidDataException"/>
+    public ManualSheets ReadSheets(DocVersion version) => ManualSheets.Read(ReadContent(version.ContentId));
+
+    /// <summary>A PDF file of the manuals; null when the library does not have it.</summary>
+    public byte[]? ReadManual(string name)
+    {
+        using var connection = Connect();
+        return Query(connection, "SELECT data FROM manual WHERE name = $name", r => (byte[])r[0], ("$name", name)).FirstOrDefault();
+    }
 
     /// <summary>Copies a film into a file, for the player; false when the library does not have it.</summary>
     public bool ExtractVideo(string name, string target)

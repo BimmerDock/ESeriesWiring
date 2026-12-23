@@ -2,9 +2,8 @@ using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
 using System.Windows.Input;
 using System.Windows.Media;
-using ESeriesWiring.Core.Ista;
+using BimmerDock.Ista;
 using ESeriesWiring.Core.Library;
-using ESeriesWiring.Core.Vehicles;
 using ESeriesWiring.Core.Wds;
 using ESeriesWiring.Localization;
 using ESeriesWiring.Mvvm;
@@ -19,7 +18,7 @@ public sealed class EditionChoice(WorkspaceViewModel owner, int? edition) : Obse
 
     public string Text => Edition is { } e ? Labels.Edition(e) : Loc.T("Edition.All");
 
-    public string ToolTip => Edition is { } e ? Loc.T("Edition.One.Tip", LibraryService.Library?.Editions.FirstOrDefault(x => x.Id == e)?.Date ?? "") : Loc.T("Edition.All.Tip");
+    public string ToolTip => Edition == LibraryEdition.Manuals ? Loc.T("Edition.Manuals.Tip") : Edition is { } e ? Loc.T("Edition.One.Tip", LibraryService.Library?.Editions.FirstOrDefault(x => x.Id == e)?.Date ?? "") : Loc.T("Edition.All.Tip");
 
     public bool IsSelected
     {
@@ -456,7 +455,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         if (!match.Success || !int.TryParse(match.Groups["m"].Value, out int month) || month is < 1 or > 12)
             return null;
         int year = int.Parse(match.Groups["y"].Value);
-        return year is >= 1985 and <= 2020 ? new DateOnly(year, month, 1) : null;
+        return year is >= 1975 and <= 2020 ? new DateOnly(year, month, 1) : null;
     }
 
     void SetFilter(VehicleFilter value)
@@ -950,8 +949,8 @@ public sealed class TreeNodeViewModel : ObservableObject
         own = noteOf(node);
         Need = own != null && own.Text == parent?.own?.Text ? null : own;
         // The tag says what only an older WDS has, or only ISTA
-        int newest = LibraryService.Library?.Editions.FirstOrDefault(e => !e.IsIsta)?.Id ?? IstaSource.Edition;
-        Tag = tagOld && node.Edition > 0 && node.Edition != newest && parent?.Tag == null ? Labels.Edition(node.Edition) : null;
+        int newest = LibraryService.Library?.Editions.FirstOrDefault(e => !e.IsIsta && !e.IsManuals)?.Id ?? LibraryEdition.Ista;
+        Tag = tagOld && node.Edition > 0 && node.Edition != newest && node.Edition != LibraryEdition.Manuals && parent?.Tag == null ? Labels.Edition(node.Edition) : null;
     }
 
     readonly NeedNote? own;

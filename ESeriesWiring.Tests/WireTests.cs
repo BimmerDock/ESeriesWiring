@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text;
+using BimmerDock.Ista;
 using ESeriesWiring.Core.Diagrams;
 using ESeriesWiring.Core.Library;
-using ESeriesWiring.Core.Vehicles;
 
 namespace ESeriesWiring.Tests;
 

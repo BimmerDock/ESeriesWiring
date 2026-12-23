@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using BimmerDock.Ista;
 
 namespace ESeriesWiring.Core.Vehicles;
 

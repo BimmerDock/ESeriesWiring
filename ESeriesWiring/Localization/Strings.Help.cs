@@ -86,6 +86,9 @@ static partial class Strings
         ("Help.Editions", "v12 and v15", "v12 és v15"),
         ("Help.Editions.Text", "“All” shows the newest edition and what only the older one has. When a diagram is not the same in the two, you can switch between them above the diagram.",
             "A „Minden” a legújabb kiadást mutatja, és azt is, ami csak a régebbiben van meg. Ha egy rajz nem egyforma a kettőben, a rajz fölött válthatsz köztük."),
+        ("Help.Manuals", "Cars before the WDS", "Autók a WDS előtti időből"),
+        ("Help.Manuals.Text", "For the E23 to E36 the scanned factory manuals can be added in the settings. In the list they are sorted by model year and chapter. Go through the pages of a chapter with the arrows below the drawing or Page Up / Page Down. The search finds what is written on the pages and marks it, but not every small label could be read. They are made for the US market: headlights, warning lights and exhaust sensors can be different in a European car.",
+            "Az E23-tól az E36-ig a beszkennelt gyári kézikönyvek adhatók hozzá a Beállításokban. A listában modellév és fejezet szerint vannak. Egy fejezet oldalai között a rajz alatti nyilakkal vagy a Page Up / Page Down gombbal lapozhatsz. A kereső azt is megtalálja, ami az oldalakra van írva, és meg is jelöli, de nem minden apró feliratot sikerült felismerni. Az amerikai piacra készültek: a fényszórók, a figyelmeztető lámpák és a kipufogó-érzékelők az európai autóban eltérhetnek."),
         ("Help.Tabs", "Tabs", "Lapok"),
         ("Help.Tabs.Text", "With Ctrl+click or the middle button a diagram opens in a new tab.", "Ctrl+kattintásra vagy a középső gombbal új lapon nyílik meg a rajz."),
         ("Help.Library", "Your library", "A könyvtárad"),
@@ -107,6 +110,7 @@ static partial class Strings
         ("Help.Key.Zoom", "zoom in, zoom out, whole diagram", "nagyítás, kicsinyítés, teljes rajz"),
         ("Help.Key.DoubleClick", "zoom in, or back to the whole diagram", "belenagyít, vagy vissza a teljes rajzra"),
         ("Help.Key.Escape", "close the enlarged picture, the legend, the details or the wire", "nagy kép, jelmagyarázat, részletek vagy vezeték bezárása"),
+        ("Help.Key.Sheet", "previous / next page of a manual", "kézikönyv előző / következő oldala"),
         ("Help.Key.Help", "this help", "ez a súgó"),
     ];
 }

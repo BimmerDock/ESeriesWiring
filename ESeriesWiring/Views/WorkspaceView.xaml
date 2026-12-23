@@ -254,7 +254,7 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:EditionChoice}">
-                                <RadioButton Style="{StaticResource SegmentButtonStyle}" GroupName="Edition" Content="{Binding Text}"
+                                <RadioButton Style="{StaticResource SegmentButtonStyle}" Padding="3,4" GroupName="Edition" Content="{Binding Text}"
                                              ToolTip="{Binding ToolTip}" IsChecked="{Binding IsSelected}"/>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -528,10 +528,16 @@
                                     </WrapPanel>
                                 </StackPanel>
                                 <StackPanel x:Name="ToolBox" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Right">
-                                    <StackPanel Orientation="Horizontal" Visibility="{Binding SelectedTab.IsDiagram, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+                                    <StackPanel Orientation="Horizontal" Visibility="{Binding SelectedTab.CanFind, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
                                         <TextBlock Text="{Binding MatchText, ElementName=DiagramBox}" VerticalAlignment="Center" FontSize="12" Margin="0,0,8,0"
-                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                   Visibility="{Binding SelectedTab.IsDiagram, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"/>
+                                        <TextBlock Text="{Binding SelectedTab.Sheets.MatchText}" VerticalAlignment="Center" FontSize="12" Margin="0,0,8,0"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                   Visibility="{Binding SelectedTab.IsSheets, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"/>
                                         <c:SearchBox x:Name="FindBox" Width="170" Placeholder="{l:T Tool.Find}" ToolTip="{l:T Tool.Find.Tip}" Margin="0,0,4,0"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Visibility="{Binding SelectedTab.IsDiagram, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
                                         <ToggleButton x:Name="WireToggle" Width="34" Height="32" Padding="0" Margin="2,0" ToolTip="{l:T Tool.WireColours}">
                                             <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="&#xE790;"/>
                                         </ToggleButton>
@@ -577,6 +583,33 @@
                                 <FlowDocumentScrollViewer x:Name="PageBox" Document="{Binding SelectedTab.Page}" IsToolBarVisible="False" MinZoom="60" MaxZoom="250" HorizontalScrollBarVisibility="Auto"
                                                           VerticalScrollBarVisibility="Auto"
                                                           Visibility="{Binding SelectedTab.IsPage, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"/>
+                                <!-- A manual: its pages, and below them the buttons to go through them -->
+                                <DockPanel Visibility="{Binding SelectedTab.IsSheets, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+                                    <Grid DockPanel.Dock="Bottom" Margin="8,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding SelectedTab.Sheets.PageTitle}" ToolTip="{Binding SelectedTab.Sheets.PageTitle}" FontSize="12" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis" Margin="4,0,12,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal"
+                                                    Visibility="{Binding SelectedTab.Sheets.HasSeveral, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+                                            <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding SelectedTab.Sheets.PreviousCommand}" ToolTip="{l:T Sheets.Previous}">
+                                                <TextBlock Style="{StaticResource GlyphStyle}" FontSize="12" Text="&#xE76B;"/>
+                                            </Button>
+                                            <TextBlock Text="{Binding SelectedTab.Sheets.PageText}" FontSize="13" VerticalAlignment="Center" TextAlignment="Center" MinWidth="110"/>
+                                            <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding SelectedTab.Sheets.NextCommand}" ToolTip="{l:T Sheets.Next}">
+                                                <TextBlock Style="{StaticResource GlyphStyle}" FontSize="12" Text="&#xE76C;"/>
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid>
+                                        <c:SheetView x:Name="SheetBox" Sheets="{Binding SelectedTab.Sheets}" FindText="{Binding Text, ElementName=FindBox}"/>
+                                        <TextBlock Text="{Binding SelectedTab.Sheets.Problem}" Style="{StaticResource SecondaryTextStyle}" FontSize="14" TextAlignment="Center"
+                                                   VerticalAlignment="Center" MaxWidth="460" Margin="24"/>
+                                    </Grid>
+                                </DockPanel>
                                 <TextBlock Text="{Binding SelectedTab.Problem}" Style="{StaticResource SecondaryTextStyle}" FontSize="14" TextAlignment="Center"
                                            VerticalAlignment="Center" MaxWidth="460" Margin="24"/>
                             </Grid>

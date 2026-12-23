@@ -29,14 +29,19 @@
             <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="{l:T Library.Content}"/>
             <Border Style="{StaticResource CardStyle}">
                 <StackPanel>
-                    <ItemsControl ItemsSource="{Binding Editions}">
+                    <ItemsControl ItemsSource="{Binding Editions}" Grid.IsSharedSizeScope="True">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:EditionRow}">
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="EditionTitle"/>
+                                        <ColumnDefinition/>
+                                    </Grid.ColumnDefinitions>
                                     <TextBlock Style="{StaticResource GlyphStyle}" Text="&#xE73E;" Foreground="{DynamicResource SystemFillColorSuccessBrush}"/>
-                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="10,0,0,0" MinWidth="110"/>
-                                    <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                                </StackPanel>
+                                    <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="SemiBold" Margin="10,0,24,0"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Detail}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
@@ -158,6 +163,37 @@
                                     Visibility="{Binding HasIstaSource, Converter={StaticResource BoolToVisibility}}"/>
                             <Button Content="{l:T Ista.ChooseFolder}" Command="{Binding ChooseIstaCommand}" Margin="0,0,8,8"/>
                             <Button Content="{l:T Import.Scan}" Command="{Binding ScanIstaCommand}" Margin="0,0,8,8"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- The PDF manuals of the cars before WDS -->
+        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="{l:T Manuals.Title}"/>
+        <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+                <StackPanel Visibility="{Binding HasManuals, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource GlyphStyle}" Text="&#xE73E;" Foreground="{DynamicResource SystemFillColorSuccessBrush}"/>
+                        <TextBlock Text="{Binding ManualsDone}" Margin="10,0,0,0"/>
+                    </StackPanel>
+                    <Button Content="{l:T Manuals.ReadAgain}" Command="{Binding OpenManualsCommand}" Margin="0,12,0,0"
+                            Visibility="{Binding ShowManualsImport, Converter={StaticResource InverseBoolToVisibility}}"/>
+                </StackPanel>
+                <StackPanel Visibility="{Binding ShowManualsImport, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Style="{StaticResource SecondaryTextStyle}" Text="{l:T Manuals.Text}"/>
+                    <StackPanel Visibility="{Binding IsBuilding, Converter={StaticResource InverseBoolToVisibility}}">
+                        <StackPanel Margin="0,12,0,0" Visibility="{Binding HasManualsSource, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock>
+                                <Run Text="{Binding ManualsTitle, Mode=OneWay}" FontWeight="SemiBold"/>
+                            </TextBlock>
+                            <TextBlock Style="{StaticResource PathTextStyle}" Text="{Binding ManualsFolder}"/>
+                        </StackPanel>
+                        <WrapPanel Margin="0,12,0,0">
+                            <Button Style="{DynamicResource AccentButtonStyle}" Content="{l:T Manuals.Start}" Command="{Binding StartManualsCommand}" Margin="0,0,8,8"
+                                    Visibility="{Binding HasManualsSource, Converter={StaticResource BoolToVisibility}}"/>
+                            <Button Content="{l:T Manuals.ChooseFolder}" Command="{Binding ChooseManualsCommand}" Margin="0,0,8,8"/>
                         </WrapPanel>
                     </StackPanel>
                 </StackPanel>
