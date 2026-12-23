@@ -185,7 +185,7 @@ saját felelősségre történik: a rajzok olyan régiek, mint a WDS, ezért mé
 
 ## Változások
 
-- **Következő**: kedvencek és saját jegyzetek; két rajz egymás mellett; mentés PDF-be vagy képként; retrofit-lista egy modulhoz;
+- **0.6.0**: kedvencek és saját jegyzetek; két rajz egymás mellett; mentés PDF-be vagy képként; retrofit-lista egy modulhoz;
   WDS nélkül is használható, csak ISTA-val vagy csak a PDF-kézikönyvekkel
 - **0.5.0**: a WDS előtti autók beszkennelt gyári kézikönyvei (PDF); a minden autóban keresésnél nem jelenik meg többé
   egy üres „Autó megnyitása” kártya a találatok felett

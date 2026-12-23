@@ -181,7 +181,7 @@ warranty of any kind.
 
 ## Changelog
 
-- **Next**: favourites and own notes; two documents side by side; saving as PDF or picture; retrofit list for a module; works without a
+- **0.6.0**: favourites and own notes; two documents side by side; saving as PDF or picture; retrofit list for a module; works without a
   WDS too, with only an ISTA or only the PDF manuals
 - **0.5.0**: the scanned factory manuals (PDF) of the cars before the WDS; no more empty “Open the car” card above the results
   of a search in all cars
