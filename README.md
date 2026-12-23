@@ -168,7 +168,7 @@ warranty of any kind.
 
 ## Changelog
 
-- **Next**: the scanned factory manuals (PDF) of the cars before the WDS; no more empty “Open the car” card above the results
+- **0.5.0**: the scanned factory manuals (PDF) of the cars before the WDS; no more empty “Open the car” card above the results
   of a search in all cars
 - **0.4.0**: the E-series part of BMW ISTA in the library; search by chassis number; bus diagrams; marks what is for other
   optional equipment; taking the library to another PC as one file

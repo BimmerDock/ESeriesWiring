@@ -172,7 +172,7 @@ saját felelősségre történik: a rajzok olyan régiek, mint a WDS, ezért mé
 
 ## Változások
 
-- **Következő**: a WDS előtti autók beszkennelt gyári kézikönyvei (PDF); a minden autóban keresésnél nem jelenik meg többé
+- **0.5.0**: a WDS előtti autók beszkennelt gyári kézikönyvei (PDF); a minden autóban keresésnél nem jelenik meg többé
   egy üres „Autó megnyitása” kártya a találatok felett
 - **0.4.0**: a BMW ISTA E-szériás része is a könyvtárban; keresés alvázszámra; buszábrák; jelzi, ami más felszereltséghez
   való; a könyvtár egyetlen fájlként átvihető másik gépre
