@@ -21,7 +21,7 @@ public sealed partial class PageBuilder(Func<string, ImageSource?> image, Func<s
             FontFamily = SystemFonts.MessageFontFamily,
             FontSize = 14,
             PagePadding = new Thickness(28, 20, 28, 28),
-            MinPageWidth = 560,
+            MinPageWidth = page.MinWidth,
             TextAlignment = TextAlignment.Left,
             IsOptimalParagraphEnabled = false,
             IsHyphenationEnabled = false,
@@ -29,6 +29,24 @@ public sealed partial class PageBuilder(Func<string, ImageSource?> image, Func<s
         document.SetResourceReference(TextElement.ForegroundProperty, "TextFillColorPrimaryBrush");
         document.Blocks.AddRange(Blocks(page.Blocks).ToList());
         return document;
+    }
+
+    /// <summary>Whatever the theme of the app is: paper is white.</summary>
+    public static void UsePaperColours(FlowDocument page)
+    {
+        foreach (var (key, colour) in new[]
+        {
+            ("TextFillColorPrimaryBrush", "#000000"), ("TextFillColorTertiaryBrush", "#606060"), ("AccentTextFillColorPrimaryBrush", "#003E92"), ("AccentTextFillColorSecondaryBrush", "#003E92"),
+            ("AccentFillColorDefaultBrush", "#005FB8"), ("SubtleFillColorSecondaryBrush", "#F3F3F3"), ("DividerStrokeColorDefaultBrush", "#C8C8C8"),
+        })
+        {
+            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colour));
+            brush.Freeze();
+            page.Resources[key] = brush;
+        }
+        page.Background = Brushes.White;
+        // The font of the app is a variable one, which a PDF cannot have
+        page.FontFamily = new FontFamily("Segoe UI");
     }
 
     IEnumerable<Block> Blocks(IEnumerable<DocBlock> blocks) => blocks.Select(block => block switch

@@ -43,6 +43,7 @@ public static class LibraryService
         {
             Error = Loc.T("Library.Error.Missing", CurrentPath);
         }
+        MarkService.Load(Library?.FilePath);
         Changed?.Invoke();
     }
 

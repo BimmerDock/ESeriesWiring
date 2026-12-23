@@ -54,7 +54,13 @@ public sealed class LegendViewModel : ObservableObject
         private set => SetProperty(ref isSearching, value);
     }
 
-    /// <summary>The library is from before the symbols were read in, and no WDS was found to add them from.</summary>
+    /// <summary>Why the symbols are missing.</summary>
+    public string MissingText => Loc.T(HasWds ? "Legend.Missing" : "Legend.NoWds");
+
+    /// <summary>Without a WDS in the library there is nothing to search for.</summary>
+    public bool HasWds => LibraryService.Library?.Editions.Any(e => !e.IsIsta && !e.IsManuals) == true;
+
+    /// <summary>The library is from before the symbols were read in, and no WDS was found to add them from; or it has no WDS at all.</summary>
     public bool IsMissing
     {
         get => isMissing;
@@ -76,8 +82,10 @@ public sealed class LegendViewModel : ObservableObject
             Log.Error("The legend cannot be read", ex);
         }
         Refresh();
-        if (legend == null)
+        if (legend == null && HasWds)
             _ = AddFromWdsAsync();
+        else
+            IsMissing = legend == null;
     }
 
     /// <summary>A library of the first version lacks the symbols: they take a moment to add when the WDS is still there.</summary>
@@ -115,7 +123,7 @@ public sealed class LegendViewModel : ObservableObject
             .Where(s => s.Picture != null).Select(s => new LegendEntry(s.Picture!, s.Text)).ToList();
         Colours = MakeColours();
         Icons = MakeIcons();
-        foreach (string name in new[] { nameof(Symbols), nameof(Colours), nameof(Icons) })
+        foreach (string name in new[] { nameof(Symbols), nameof(Colours), nameof(Icons), nameof(MissingText), nameof(HasWds) })
             OnPropertyChanged(name);
     }
 

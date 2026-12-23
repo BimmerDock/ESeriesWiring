@@ -25,18 +25,18 @@ public sealed class HelpViewModel(LegendViewModel legend) : PageViewModel("Nav.H
         ]),
         ("Help.Diagram",
         [
-            ("", "Help.Zoom"), ("", "Help.Codes"), ("", "Help.Follow"), ("", "Help.Wires"), ("", "Help.Legend"), ("", "Help.Find"), ("", "Help.Print"),
+            ("", "Help.Zoom"), ("", "Help.Codes"), ("", "Help.Follow"), ("\uE9D5", "Help.Pins"), ("", "Help.Wires"), ("", "Help.Legend"), ("", "Help.Find"), ("", "Help.Print"), ("\uE74E", "Help.Save"),
         ]),
         ("Help.More",
         [
-            ("", "Help.Editions"), ("", "Help.Manuals"), ("", "Help.Tabs"), ("", "Help.Library"),
+            ("\uE734", "Help.Marks"), ("\uE89A", "Help.Side"), ("", "Help.Editions"), ("\uE736", "Help.Manuals"), ("", "Help.Tabs"), ("", "Help.Library"),
         ]),
     ];
 
     static readonly (string Keys, string Text)[] KeyList =
     [
-        ("Ctrl+K", "Help.Key.Search"), ("Ctrl+F", "Help.Key.Find"), ("Ctrl+B", "Help.Key.Tree"), ("Ctrl+P", "Help.Key.Print"), ("Ctrl+W", "Help.Key.Close"),
-        ("Help.Keys.CtrlClick", "Help.Key.NewTab"), ("Help.Keys.Back", "Help.Key.Back"), ("+  −  0", "Help.Key.Zoom"), ("Help.Keys.DoubleClick", "Help.Key.DoubleClick"),
+        ("Ctrl+K", "Help.Key.Search"), ("Ctrl+F", "Help.Key.Find"), ("Ctrl+B", "Help.Key.Tree"), ("Ctrl+P", "Help.Key.Print"), ("Ctrl+S", "Help.Key.Save"), ("Ctrl+D", "Help.Key.Star"), ("Ctrl+W", "Help.Key.Close"),
+        ("Help.Keys.CtrlClick", "Help.Key.NewTab"), ("Help.Keys.ShiftClick", "Help.Key.Side"), ("Help.Keys.Back", "Help.Key.Back"), ("+  −  0", "Help.Key.Zoom"), ("Help.Keys.DoubleClick", "Help.Key.DoubleClick"),
         ("Esc", "Help.Key.Escape"), ("Page Up / Page Down", "Help.Key.Sheet"), ("F1", "Help.Key.Help"),
     ];
 

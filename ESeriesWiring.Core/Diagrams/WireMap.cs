@@ -73,6 +73,12 @@ public sealed record Wire(IReadOnlyList<WireLine> Lines, IReadOnlyList<WireLabel
     }
 }
 
+/// <summary>The one wire that is plugged into a pin, unlike a <see cref="Wire"/>, which goes on behind splices.</summary>
+/// <param name="Labels">What is written beside it, as near to the pin as there is something.</param>
+/// <param name="Through">The plug connections in the middle of it, in their order.</param>
+/// <param name="Ends">The first component, splice or ground point it comes to; several when it branches without a splice.</param>
+public sealed record WirePath(IReadOnlyList<WireLabel> Labels, IReadOnlyList<WireStop> Through, IReadOnlyList<WireStop> Ends);
+
 /// <summary>A pin of a connector, or a splice (without a pin).</summary>
 public sealed record WireJoint(string Code, string? Pin)
 {
@@ -113,6 +119,9 @@ public sealed partial class WireMap
 
     /// <summary>The colours written beside the piece between two neighbouring nodes (the lower number first).</summary>
     readonly Dictionary<(int, int), HashSet<string>> colours = [];
+
+    /// <summary>The same with everything that is written there.</summary>
+    readonly Dictionary<(int, int), HashSet<WireLabel>> labels = [];
 
     /// <summary>The thick lines as the file has them, with their dashes.</summary>
     readonly List<(int Shape, WireLine Line, double Width, double[]? Dash)> drawn = [];
@@ -174,6 +183,42 @@ public sealed partial class WireMap
     {
         var same = Wires.Where(w => anyColour ? w.Joints.Keys.Any(other.Joints.ContainsKey) : w.SharedWith(other).Count > 0).ToList();
         return same.Count == 0 ? null : Wire.Join(same);
+    }
+
+    /// <summary>Follows the wire from a pin (one of its <see cref="Wire.Stops"/>) as far as the next splice or component.</summary>
+    public WirePath PathFrom(WireStop start)
+    {
+        var (labels, through, ends) = (new List<WireLabel>(), new List<WireStop>(), new List<WireStop>());
+        int labelled = int.MaxValue;
+        var seen = stops.Where(s => s.Value == start).Select(s => s.Key).ToHashSet();
+        // The number of plug connections before a piece: the nearest one that is labelled counts
+        var open = new Queue<(int From, int To, int Section)>(seen.SelectMany(n => edges[n].Select(to => (n, to, 0))).ToList());
+        while (open.TryDequeue(out var step))
+        {
+            if (this.labels.TryGetValue((Math.Min(step.From, step.To), Math.Max(step.From, step.To)), out var written) && step.Section <= labelled)
+            {
+                labelled = step.Section;
+                labels.AddRange(written.Except(labels).ToList());
+            }
+            if (!seen.Add(step.To))
+                continue;
+            int section = step.Section;
+            if (stops.TryGetValue(step.To, out var stop))
+            {
+                if (stop.Kind != WireStopKind.Connector)
+                {
+                    if (!ends.Contains(stop))
+                        ends.Add(stop);
+                    continue;
+                }
+                section++;
+                if (!through.Contains(stop))
+                    through.Add(stop);
+            }
+            foreach (int next in edges[step.To].Where(n => n != step.From))
+                open.Enqueue((step.To, next, section));
+        }
+        return new WirePath(labels, through, ends);
     }
 
     static double LetterHeight(Diagram diagram)
@@ -674,7 +719,7 @@ public sealed partial class WireMap
         }
     }
 
-    void WriteColour(WireLine line, double y, string colour)
+    void Write(WireLine line, double y, WireLabel label)
     {
         var on = Enumerable.Range(0, nodes.Count).Where(n => Distance(nodes[n], line) < unit * 0.2).OrderBy(n => nodes[n].Y).ToList();
         int below = on.FindIndex(n => nodes[n].Y > y);
@@ -684,7 +729,10 @@ public sealed partial class WireMap
         var piece = (Math.Min(on[i - 1], on[i]), Math.Max(on[i - 1], on[i]));
         if (!colours.TryGetValue(piece, out var written))
             colours[piece] = written = [];
-        written.Add(colour);
+        written.Add(label.Colours!);
+        if (!labels.TryGetValue(piece, out var all))
+            labels[piece] = all = [];
+        all.Add(label);
     }
 
     List<List<WireLabel>> FindLabels(Func<WireLine, int> wireOf, int count)
@@ -704,17 +752,17 @@ public sealed partial class WireMap
                 ?? texts.Where(t => t.X < x && t.X > x - unit * 3.5 && Math.Abs(t.Y - colour.Y) < unit * 0.3 && Square().IsMatch(t.Text)).OrderByDescending(t => t.X).Select(t => t.Text).FirstOrDefault();
             string? signal = above.Where(t => !Square().IsMatch(t.Text) && WireColours.Parse(t.Text) == null).Select(t => t.Text).FirstOrDefault();
             var label = new WireLabel(colour.Text, square, signal);
-            WriteColour(beside[0], colour.Y, colour.Text);
-            var labels = result[wireOf(beside[0])];
-            if (!labels.Contains(label))
-                labels.Add(label);
+            Write(beside[0], colour.Y, label);
+            var own = result[wireOf(beside[0])];
+            if (!own.Contains(label))
+                own.Add(label);
         }
         foreach (var text in texts.Where(t => t.Text.Length is > 1 and < 14 && !t.Text.Contains(' ') && !Square().IsMatch(t.Text) && !Cable().IsMatch(t.Text)))
         {
             var beside = upright.Where(l => l.From.X < text.X - unit * 0.2 && l.From.X > text.X - unit * 1.2
                 && Math.Min(l.From.Y, l.To.Y) < text.Y - unit * 0.8 && Math.Max(l.From.Y, l.To.Y) > text.Y + unit * 0.8).ToList();
-            if (beside.Count > 0 && result[wireOf(beside[0])] is { } labels && labels.All(l => l.Colours == null) && !labels.Any(l => l.Signal == text.Text))
-                labels.Add(new WireLabel(null, null, text.Text));
+            if (beside.Count > 0 && result[wireOf(beside[0])] is { } own && own.All(l => l.Colours == null) && !own.Any(l => l.Signal == text.Text))
+                own.Add(new WireLabel(null, null, text.Text));
         }
         return result;
     }

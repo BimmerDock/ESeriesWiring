@@ -28,9 +28,8 @@ public sealed class ComponentViewModel : ObservableObject
     {
         Code = code;
         var folders = car.FindComponent(code);
-        string name = folders.FirstOrDefault()?.Name ?? "";
-        // "X114 Heated rear window": the code has its own line
-        Name = name.StartsWith(code, StringComparison.OrdinalIgnoreCase) ? name[code.Length..].Trim() : name;
+        Name = Labels.ComponentName(car, code);
+        Mark = new MarkViewModel(car.Model.TreeCode, MarkKind.Component, code, Name);
         IsUnknown = folders.Count == 0;
         // The filter may hide everything of a component; then it is better to show all of it than nothing
         documents = car.DocumentsOf(code, filter);
@@ -58,6 +57,12 @@ public sealed class ComponentViewModel : ObservableObject
 
     /// <summary>The diagram names it, but the car's list of components does not have it.</summary>
     public bool IsUnknown { get; }
+
+    /// <summary>The star and the note of the component.</summary>
+    public MarkViewModel Mark { get; }
+
+    /// <summary>There are wires or pin assignments to make a list of.</summary>
+    public bool HasPinList => HasDiagrams || documents.Any(d => d.Kind == DocKind.Pinout);
 
     public IReadOnlyList<ComponentLink> Documents { get; }
 

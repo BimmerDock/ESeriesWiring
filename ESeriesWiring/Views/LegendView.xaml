@@ -55,8 +55,9 @@
         </StackPanel>
         <Border Style="{StaticResource InfoBarStyle}" Visibility="{Binding IsMissing, Converter={StaticResource BoolToVisibility}}">
             <StackPanel>
-                <TextBlock Text="{l:T Legend.Missing}" TextWrapping="Wrap"/>
-                <Button Margin="0,10,0,0" Content="{l:T Legend.SearchAgain}" Command="{Binding SearchCommand}"/>
+                <TextBlock Text="{Binding MissingText}" TextWrapping="Wrap"/>
+                <Button Margin="0,10,0,0" Content="{l:T Legend.SearchAgain}" Command="{Binding SearchCommand}"
+                        Visibility="{Binding HasWds, Converter={StaticResource BoolToVisibility}}"/>
             </StackPanel>
         </Border>
 

@@ -17,49 +17,19 @@ public partial class WorkspaceView : UserControl
     GridLength? treeWidth;
     /// <summary>The tree gave its room to the panel on the right and comes back when that closes.</summary>
     bool treeMadeRoom;
-    /// <summary>The setting the button for painted wires began with.</summary>
-    bool? paintSetting;
 
     public WorkspaceView()
     {
         InitializeComponent();
         UpdateTreeButton();
         Localization.Loc.Instance.LanguageChanged += (_, _) => UpdateTreeButton();
-        WireToggle.Click += (_, _) =>
-        {
-            AppSettings.Current.WireColours = WireToggle.IsChecked == true;
-            AppSettings.Save();
-        };
-        FindBox.Submitted += step =>
-        {
-            if (viewModel?.SelectedTab?.Sheets is { } sheets)
-                sheets.NextMatch(step);
-            else
-                DiagramBox.NextMatch(step);
-        };
-        DiagramBox.ZoomChanged += ShowZoom;
-        PictureBox.ZoomChanged += ShowZoom;
-        SheetBox.ZoomChanged += ShowZoom;
-        EnlargedBox.ZoomChanged += () => EnlargedZoomText.Text = Percent(EnlargedBox.Magnification);
-        // Like the drawings, a page begins at its normal size
-        DependencyPropertyDescriptor.FromProperty(FlowDocumentScrollViewer.DocumentProperty, typeof(FlowDocumentScrollViewer)).AddValueChanged(PageBox, (_, _) =>
-        {
-            PageBox.Zoom = 100;
-            ShowZoom();
-        });
-        DependencyPropertyDescriptor.FromProperty(FlowDocumentScrollViewer.ZoomProperty, typeof(FlowDocumentScrollViewer)).AddValueChanged(PageBox, (_, _) => ShowZoom());
+        EnlargedBox.ZoomChanged += () => EnlargedZoomText.Text = DocumentView.Percent(EnlargedBox.Magnification);
         DataContextChanged += (_, _) => Attach(DataContext as WorkspaceViewModel);
         SizeChanged += (_, _) => FitTree();
         IsVisibleChanged += (_, _) =>
         {
             if (!IsVisible)
                 return;
-            // The settings page may have changed these
-            WireToggle.IsChecked = AppSettings.Current.WireColours;
-            // The button is only for now: the setting counts at the start and when it is changed
-            if (paintSetting != AppSettings.Current.PaintWires)
-                PaintToggle.IsChecked = paintSetting = AppSettings.Current.PaintWires;
-            DiagramBox.AlwaysLight = AppSettings.Current.LightDiagrams;
             // So that the shortcuts work right away
             Dispatcher.BeginInvoke(() =>
             {
@@ -90,17 +60,18 @@ public partial class WorkspaceView : UserControl
         }
     }
 
-    string? suggestion;
+    void OnDocumentOpening(bool inSide, string? words) => (inSide ? SideBox : MainBox).OnOpening(words);
 
-    /// <summary>What a drawing was found by is marked in it; that ends with the next one, unlike what was typed above the drawing.</summary>
-    void OnDocumentOpening(string? words)
+    /// <summary>The pane that was used last.</summary>
+    DocumentView ActiveBox => viewModel?.IsSideActive == true ? SideBox : MainBox;
+
+    /// <summary>The second pane gets half of the room, and gives it back.</summary>
+    void ShowSide(bool show)
     {
-        if (words != null)
-            FindBox.Text = suggestion = words;
-        else if (suggestion != null && FindBox.Text == suggestion)
-            FindBox.Text = "";
-        if (words == null)
-            suggestion = null;
+        SideColumn.MinWidth = show ? 240 : 0;
+        SideColumn.Width = show ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        MainColumn.Width = new GridLength(1, GridUnitType.Star);
+        MainBox.IsSplit = show;
     }
 
     // ---- The tree ------------------------------------------------------------------------------------------------
@@ -117,6 +88,11 @@ public partial class WorkspaceView : UserControl
     {
         if (e.PropertyName is nameof(WorkspaceViewModel.ShowComponent) or nameof(WorkspaceViewModel.ShowWire) or nameof(WorkspaceViewModel.ShowLegend))
             FitTree();
+        else if (e.PropertyName == nameof(WorkspaceViewModel.HasSide))
+        {
+            ShowSide(viewModel!.HasSide);
+            FitTree();
+        }
     }
 
     /// <summary>In a narrow window the tree becomes narrower, or makes room completely, while the panel on the right is open.</summary>
@@ -125,7 +101,7 @@ public partial class WorkspaceView : UserControl
         // The panel with its margin, and the splitter with what the buttons above a diagram need
         const double panel = 328, diagram = 12 + 400, least = 240, most = 640;
         bool isPanelOpen = viewModel is { ShowLegend: true } or { ShowComponent: true } or { ShowWire: true };
-        double room = ActualWidth - diagram - (isPanelOpen ? panel : 0);
+        double room = ActualWidth - diagram * (viewModel?.HasSide == true ? 2 : 1) - (isPanelOpen ? panel : 0);
         TreeColumn.MaxWidth = Math.Clamp(room, least, most);
         if (room < least && treeWidth == null && ActualWidth > 0)
         {
@@ -194,7 +170,7 @@ public partial class WorkspaceView : UserControl
     void OnTreeClick(object sender, MouseButtonEventArgs e)
     {
         if (NodeAt(e.OriginalSource) is { } node)
-            Activate(node, Keyboard.Modifiers == ModifierKeys.Control);
+            Activate(node, Keyboard.Modifiers == ModifierKeys.Control, Keyboard.Modifiers == ModifierKeys.Shift);
     }
 
     void OnTreeMouseUp(object sender, MouseButtonEventArgs e)
@@ -207,16 +183,19 @@ public partial class WorkspaceView : UserControl
     {
         if (e.Key != Key.Enter || Tree.SelectedItem is not TreeNodeViewModel node)
             return;
-        Activate(node, Keyboard.Modifiers == ModifierKeys.Control);
+        Activate(node, Keyboard.Modifiers == ModifierKeys.Control, Keyboard.Modifiers == ModifierKeys.Shift);
         e.Handled = true;
     }
 
     /// <summary>A click opens a document; a folder opens or closes, and a component shows its details as well.</summary>
-    void Activate(TreeNodeViewModel node, bool newTab)
+    void Activate(TreeNodeViewModel node, bool newTab, bool beside = false)
     {
         if (node.Node.IsDocument)
         {
-            viewModel?.OpenNode(node.Node, newTab);
+            if (beside)
+                viewModel?.OpenBeside(node.Node);
+            else
+                viewModel?.OpenNode(node.Node, newTab);
             return;
         }
         node.IsExpanded = !node.IsExpanded;
@@ -278,11 +257,91 @@ public partial class WorkspaceView : UserControl
         return null;
     }
 
+    // ---- Menus of the lists --------------------------------------------------------------------------------------
+
+    void OnTreeMenu(object sender, ContextMenuEventArgs e) => FillMenu(Tree, e, NodeAt(e.OriginalSource)?.Node);
+
+    void OnResultMenu(object sender, ContextMenuEventArgs e) => FillMenu(ResultList, e, (Above<ListBoxItem>(e.OriginalSource)?.DataContext as SearchResult)?.Node);
+
+    void OnMarkMenu(object sender, ContextMenuEventArgs e) => FillMenu(MarkList, e, (Above<ListBoxItem>(e.OriginalSource)?.DataContext as MarkEntry)?.Node);
+
+    /// <summary>The ways to open a document. Other entries have no menu.</summary>
+    void FillMenu(FrameworkElement list, ContextMenuEventArgs e, Core.Wds.WdsNode? node)
+    {
+        if (node is not { IsDocument: true } || viewModel == null)
+        {
+            e.Handled = true;
+            return;
+        }
+        var menu = list.ContextMenu!;
+        menu.Items.Clear();
+        Add("Open.Here", "", () => viewModel.OpenNode(node, newTab: false));
+        Add("Open.NewTab", "Open.NewTab.Keys", () => viewModel.OpenNode(node, newTab: true));
+        Add("Side.Open", "Side.Open.Keys", () => viewModel.OpenBeside(node));
+
+        void Add(string key, string keys, Action act)
+        {
+            var item = new MenuItem { Header = Localization.Loc.T(key), InputGestureText = keys.Length == 0 ? "" : Localization.Loc.T(keys) };
+            item.Click += (_, _) => act();
+            menu.Items.Add(item);
+        }
+    }
+
+    // ---- Stars and notes -----------------------------------------------------------------------------------------
+
+    void OnMarkClick(object sender, MouseButtonEventArgs e)
+    {
+        // The buttons of the line have their own meaning
+        if (Above<Button>(e.OriginalSource) == null && Above<ListBoxItem>(e.OriginalSource)?.DataContext is MarkEntry { Node: { } node })
+            Open(node);
+    }
+
+    void OnMarkMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Middle && Above<ListBoxItem>(e.OriginalSource)?.DataContext is MarkEntry { Node: { } node })
+            viewModel?.OpenNode(node, newTab: true);
+    }
+
+    void OnMarkKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && e.OriginalSource is ListBoxItem { DataContext: MarkEntry { Node: { } node } })
+            Open(node);
+    }
+
+    /// <summary>With Ctrl in a new tab, with Shift in the other pane.</summary>
+    void Open(Core.Wds.WdsNode node)
+    {
+        if (Keyboard.Modifiers == ModifierKeys.Shift)
+            viewModel?.OpenBeside(node);
+        else
+            viewModel?.OpenNode(node, Keyboard.Modifiers == ModifierKeys.Control);
+    }
+
+    void OnDeleteMark(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not MarkEntry entry)
+            return;
+        // A star is set again quickly, a note is gone
+        if (entry.Note.Length > 0 && MessageBox.Show(Localization.Loc.T("Mark.Delete.Ask", entry.Name), Localization.Loc.T("App.Name"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+        viewModel?.DeleteMarkCommand.Execute(entry);
+    }
+
+    void OnNoteVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) => DocumentView.FocusNewNote((TextBox)sender);
+
     // ---- Results, links, tabs ------------------------------------------------------------------------------------
 
     void OnResultClick(object sender, MouseButtonEventArgs e)
     {
         if (Above<ListBoxItem>(e.OriginalSource)?.DataContext is SearchResult result)
+            OpenResult(result);
+    }
+
+    void OpenResult(SearchResult result)
+    {
+        if (Keyboard.Modifiers == ModifierKeys.Shift)
+            viewModel?.OpenBeside(result.Node);
+        else
             viewModel?.OpenResult(result, Keyboard.Modifiers == ModifierKeys.Control);
     }
 
@@ -295,7 +354,7 @@ public partial class WorkspaceView : UserControl
     void OnResultKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && ResultList.SelectedItem is SearchResult result)
-            viewModel?.OpenResult(result, Keyboard.Modifiers == ModifierKeys.Control);
+            OpenResult(result);
     }
 
     void OnLinkMouseUp(object sender, MouseButtonEventArgs e)
@@ -331,11 +390,7 @@ public partial class WorkspaceView : UserControl
             ?? Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(parent)).Select(i => FindScroll(VisualTreeHelper.GetChild(parent, i))).FirstOrDefault(s => s != null);
     }
 
-    // ---- The document --------------------------------------------------------------------------------------------
-
-    void OnCodeClicked(object? sender, CodeClickedEventArgs e) => viewModel?.OpenCode(e.Code, e.NewTab);
-
-    void OnWireClicked(object? sender, WireClickedEventArgs e) => viewModel?.SelectWire(e.Wire);
+    // ---- The wire ------------------------------------------------------------------------------------------------
 
     /// <summary>A place the wire comes to: its details, and the place itself in the diagram.</summary>
     void OnWireStopClick(object sender, RoutedEventArgs e) => OpenWireStop(sender, Keyboard.Modifiers == ModifierKeys.Control);
@@ -350,7 +405,7 @@ public partial class WorkspaceView : UserControl
     {
         if (sender is not Button { DataContext: WireStopLine stop, CommandParameter: string code })
             return;
-        DiagramBox.ShowPlace(stop.Place);
+        ActiveBox.ShowPlace(stop.Place);
         if (code.Length > 0)
             viewModel?.OpenCode(code, newTab);
     }
@@ -359,50 +414,6 @@ public partial class WorkspaceView : UserControl
     {
         if (e.ChangedButton == MouseButton.Middle && (sender as Button)?.CommandParameter is Core.Wds.WdsNode node)
             viewModel?.FollowWire(node, newTab: true);
-    }
-
-    ZoomView ActiveView => viewModel?.SelectedTab switch { { IsPicture: true } => PictureBox, { IsSheets: true } => SheetBox, _ => DiagramBox };
-
-    bool IsPage => viewModel?.SelectedTab?.IsPage == true;
-
-    static string Percent(double magnification) => $"{magnification * 100:0} %";
-
-    void ShowZoom() => ZoomText.Text = IsPage ? Percent(PageBox.Zoom / 100) : Percent(ActiveView.Magnification);
-
-    void OnZoomIn(object sender, RoutedEventArgs e)
-    {
-        if (IsPage)
-            PageBox.IncreaseZoom();
-        else
-            ActiveView.ZoomIn();
-    }
-
-    /// <summary>Where the title would have no room next to them, the tools go below it.</summary>
-    void OnHeaderSizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        bool narrow = e.NewSize.Width < 620;
-        Grid.SetColumnSpan(TitleBox, narrow ? 2 : 1);
-        Grid.SetRow(ToolBox, narrow ? 1 : 0);
-        Grid.SetColumn(ToolBox, narrow ? 0 : 2);
-        Grid.SetColumnSpan(ToolBox, narrow ? 3 : 1);
-        ToolBox.Margin = new Thickness(0, narrow ? 6 : 0, 0, 0);
-        FindBox.Width = narrow ? 110 : 170;
-    }
-
-    void OnZoomOut(object sender, RoutedEventArgs e)
-    {
-        if (IsPage)
-            PageBox.DecreaseZoom();
-        else
-            ActiveView.ZoomOut();
-    }
-
-    void OnFit(object sender, RoutedEventArgs e)
-    {
-        if (IsPage)
-            PageBox.Zoom = 100;
-        else
-            ActiveView.Fit();
     }
 
     // ---- The enlarged picture ------------------------------------------------------------------------------------
@@ -441,67 +452,6 @@ public partial class WorkspaceView : UserControl
             Dispatcher.BeginInvoke(EnlargedBox.Focus, System.Windows.Threading.DispatcherPriority.Input);
     }
 
-    void OnPrint(object sender, RoutedEventArgs e) => OfferPrint();
-
-    /// <summary>A text simply gets printed; of a drawing one can have the whole, what is in the window, or a large one on several pages.</summary>
-    void OfferPrint()
-    {
-        if (viewModel?.SelectedTab is not { } tab)
-            return;
-        if (tab.Diagram == null && tab.Picture == null && tab.Sheets == null)
-        {
-            Print(PrintExtent.Whole);
-            return;
-        }
-        var menu = new ContextMenu { PlacementTarget = PrintButton, Placement = PlacementMode.Bottom };
-        Add("Print.Whole", PrintExtent.Whole);
-        Add("Print.Visible", PrintExtent.Visible, ActiveView.Magnification > 1.001);
-        menu.Items.Add(new Separator());
-        Add("Print.Pages4", PrintExtent.Pages4);
-        Add("Print.Pages9", PrintExtent.Pages9);
-        if (tab.Sheets is { HasSeveral: true } sheets)
-        {
-            menu.Items.Add(new Separator());
-            var all = new MenuItem { Header = Localization.Loc.T("Print.AllSheets", sheets.Count) };
-            all.Click += (_, _) => Dispatcher.BeginInvoke(() => Print(PrintExtent.Whole, allSheets: true));
-            menu.Items.Add(all);
-        }
-        menu.IsOpen = true;
-
-        void Add(string key, PrintExtent extent, bool enabled = true)
-        {
-            var item = new MenuItem { Header = Localization.Loc.T(key), IsEnabled = enabled };
-            // After the menu has closed: the dialog of the printer belongs to the window
-            item.Click += (_, _) => Dispatcher.BeginInvoke(() => Print(extent));
-            menu.Items.Add(item);
-        }
-    }
-
-    void Print(PrintExtent extent, bool allSheets = false)
-    {
-        if (viewModel?.SelectedTab is not { } tab)
-            return;
-        string title = $"{viewModel.CarTitle} {viewModel.CarChassis} – {tab.Title}" + (tab.Detail.Length > 0 ? $" ({tab.Detail})" : "");
-        try
-        {
-            if (tab.Diagram is { } diagram)
-                Printer.Print(diagram, extent, DiagramBox.VisiblePart, title, WireToggle.IsChecked == true, PaintToggle.IsChecked == true);
-            else if (tab.Picture is { } picture)
-                Printer.Print(picture, extent, PictureBox.VisiblePart, title);
-            else if (tab.Sheets is { } sheets && allSheets)
-                Printer.Print(sheets, title);
-            else if (tab.Sheets is { Picture: { } scan, PicturePage: { } shown } several)
-                Printer.Print(scan, new Rect(0, 0, Core.Manuals.ManualPage.Width, shown.Height), extent, SheetBox.VisiblePart, several.HasSeveral ? $"{title}, {several.PageText}" : title);
-            else if (tab.Page is { } page)
-                Printer.Print(page, title);
-        }
-        catch (Exception ex) when (ex is System.Printing.PrintSystemException or InvalidOperationException or InvalidDataException)
-        {
-            Log.Error("Printing failed", ex);
-            MessageBox.Show(Localization.Loc.T("Error.Print", ex.Message), Localization.Loc.T("App.Name"), MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-    }
-
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
@@ -530,11 +480,7 @@ public partial class WorkspaceView : UserControl
                 FocusSearch();
                 break;
             case (ModifierKeys.Control, Key.F):
-                if (viewModel.SelectedTab?.IsPage == true)
-                    PageBox.Find();
-                else if (viewModel.SelectedTab?.CanFind == true)
-                    FindBox.FocusBox();
-                else
+                if (!ActiveBox.Find())
                     FocusSearch();
                 break;
             case (ModifierKeys.Control, Key.B):
@@ -544,20 +490,26 @@ public partial class WorkspaceView : UserControl
                 viewModel.CloseTabCommand.Execute(null);
                 break;
             case (ModifierKeys.Control, Key.P):
-                OfferPrint();
+                ActiveBox.OfferPrint();
+                break;
+            case (ModifierKeys.Control, Key.S):
+                ActiveBox.OfferSave();
+                break;
+            case (ModifierKeys.Control, Key.D):
+                viewModel.ActiveTab?.Mark?.ToggleStarCommand.Execute(null);
                 break;
             case (ModifierKeys.Alt, Key.Left):
-                viewModel.SelectedTab?.Go(-1);
+                viewModel.ActiveTab?.Go(-1);
                 break;
             case (ModifierKeys.Alt, Key.Right):
-                viewModel.SelectedTab?.Go(1);
+                viewModel.ActiveTab?.Go(1);
                 break;
             // In a long list of the tree they mean the list
-            case (ModifierKeys.None, Key.PageDown) when viewModel.SelectedTab?.Sheets != null && !TreePane.IsKeyboardFocusWithin:
-                viewModel.SelectedTab.Sheets.Go(1);
+            case (ModifierKeys.None, Key.PageDown) when viewModel.ActiveTab?.Sheets != null && !TreePane.IsKeyboardFocusWithin && Keyboard.FocusedElement is not TextBox:
+                viewModel.ActiveTab.Sheets.Go(1);
                 break;
-            case (ModifierKeys.None, Key.PageUp) when viewModel.SelectedTab?.Sheets != null && !TreePane.IsKeyboardFocusWithin:
-                viewModel.SelectedTab.Sheets.Go(-1);
+            case (ModifierKeys.None, Key.PageUp) when viewModel.ActiveTab?.Sheets != null && !TreePane.IsKeyboardFocusWithin && Keyboard.FocusedElement is not TextBox:
+                viewModel.ActiveTab.Sheets.Go(-1);
                 break;
             case (ModifierKeys.None, Key.Escape) when viewModel.ShowLegend && Keyboard.FocusedElement is not TextBox:
                 viewModel.ShowLegend = false;

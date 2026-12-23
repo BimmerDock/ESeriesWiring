@@ -99,11 +99,12 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     string query = "";
     IReadOnlyList<SearchResult> results = [];
     CancellationTokenSource? searching;
-    TabViewModel? selectedTab;
+    TabViewModel? selectedTab, side;
     ComponentViewModel? component;
     EnlargedPicture? enlarged;
     PlayingFilm? film;
-    bool showFilter, showLegend;
+    bool showFilter, showLegend, showMarks, isSideActive;
+    IReadOnlyList<MarkEntry> marks = [];
 
     public WorkspaceViewModel() : base("Nav.Diagrams")
     {
@@ -113,17 +114,35 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         CloseFilmCommand = new RelayCommand(() => Film = null);
         OpenEnlargedCommand = new RelayCommand(() => { if (enlarged?.Node is { } node) OpenNode(node, newTab: true); });
         OpenNodeCommand = new RelayCommand(p => { if (p is WdsNode node) OpenNode(node, newTab: Keyboard.Modifiers == ModifierKeys.Control); });
-        CloseTabCommand = new RelayCommand(p => CloseTab(p as TabViewModel ?? selectedTab));
+        CloseTabCommand = new RelayCommand(p => CloseTab(p as TabViewModel ?? ActiveTab));
         CloseComponentCommand = new RelayCommand(() => Component = null);
-        CloseWireCommand = new RelayCommand(() => SelectedTab?.SelectWire(null));
+        CloseWireCommand = new RelayCommand(() => ActiveTab?.SelectWire(null));
+        OpenLinkCommand = new RelayCommand(p =>
+        {
+            if (p is not WdsNode node)
+                return;
+            // With two panes, the diagram with the component stays where it is
+            if (HasSide && Keyboard.Modifiers != ModifierKeys.Control)
+                OpenBeside(node);
+            else
+                OpenNode(node, newTab: Keyboard.Modifiers == ModifierKeys.Control);
+        });
+        OpenBesideCommand = new RelayCommand(p => { if (p is WdsNode node) OpenBeside(node); });
+        ToggleSideCommand = new RelayCommand(ToggleSide);
+        CloseSideCommand = new RelayCommand(CloseSide);
+        PinListCommand = new RelayCommand(() => { if (component != null) OpenLinkCommand!.Execute(PinListPage.NodeOf(component.Code)); });
+        ToggleMarksCommand = new RelayCommand(() => ShowMarks = !ShowMarks);
+        OpenMarkCommand = new RelayCommand(p => { if (p is MarkEntry { Node: { } node }) OpenNode(node, newTab: Keyboard.Modifiers == ModifierKeys.Control); });
+        UnmarkCommand = new RelayCommand(p => { if (p is MarkEntry { Mark: var m }) MarkService.Set(m.Tree, m.Kind, m.Key, m.Name, !m.IsStarred, m.Note); });
+        DeleteMarkCommand = new RelayCommand(p => { if (p is MarkEntry { Mark: var m }) MarkService.Set(m.Tree, m.Kind, m.Key, m.Name, false, ""); });
+        MarkService.Changed += _ => UpdateMarks();
+        MarkService.ProblemChanged += () => System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => OnPropertyChanged(nameof(MarkProblem)));
         FollowWireCommand = new RelayCommand(p => { if (p is WdsNode node) FollowWire(node, newTab: Keyboard.Modifiers == ModifierKeys.Control); });
         ToggleLegendCommand = new RelayCommand(() => ShowLegend = !ShowLegend);
         CollapseTreeCommand = new RelayCommand(CollapseTree);
         ClearQueryCommand = new RelayCommand(() => Query = "");
         ToggleFilterCommand = new RelayCommand(() => ShowFilter = !ShowFilter);
         ClearFilterCommand = new RelayCommand(ClearFilter);
-        BackCommand = new RelayCommand(() => SelectedTab?.Go(-1), () => SelectedTab?.CanGoBack == true);
-        ForwardCommand = new RelayCommand(() => SelectedTab?.Go(1), () => SelectedTab?.CanGoForward == true);
         LibraryService.Changed += () =>
         {
             // Another library: what is open belongs to the old one
@@ -164,15 +183,32 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
     public ICommand ToggleFilterCommand { get; }
 
-    public ICommand BackCommand { get; }
+    /// <summary>A document from the details on the right.</summary>
+    public ICommand OpenLinkCommand { get; }
 
-    public ICommand ForwardCommand { get; }
+    public ICommand OpenBesideCommand { get; }
+
+    public ICommand ToggleSideCommand { get; }
+
+    public ICommand CloseSideCommand { get; }
+
+    /// <summary>The retrofit list of the component in the details.</summary>
+    public ICommand PinListCommand { get; }
+
+    public ICommand ToggleMarksCommand { get; }
+
+    public ICommand OpenMarkCommand { get; }
+
+    /// <summary>Takes the star of a line away or gives it back; a note stays.</summary>
+    public ICommand UnmarkCommand { get; }
+
+    public ICommand DeleteMarkCommand { get; }
 
     /// <summary>The tree is to show and select this entry (the view scrolls to it).</summary>
     public event Action<TreeNodeViewModel>? NodeRevealed;
 
-    /// <summary>A document is opened; with words that are to be marked in it when they are what it was found by.</summary>
-    public event Action<string?>? DocumentOpening;
+    /// <summary>A document is opened, in the second pane or not; with words that are to be marked in it when they are what it was found by.</summary>
+    public event Action<bool, string?>? DocumentOpening;
 
     // ---- The car -------------------------------------------------------------------------------------------------
 
@@ -183,6 +219,9 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     public string CarTitle => car == null ? "" : Labels.Series(car.Model.Series);
 
     public string CarChassis => car == null ? "" : Labels.Chassis(car.Model);
+
+    /// <summary>"3 Series E46 · M54 · 06/2002", for paper.</summary>
+    public string CarText => $"{CarTitle} {CarChassis}{(HasFilter || filter.Equipment != null ? $" · {FilterText}" : "")}";
 
     public string CarPeriod => car == null ? "" : Labels.Period(car.Model);
 
@@ -238,8 +277,12 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         car = null;
         CarPicture = null;
         EditionChoices = [];
+        CloseSide();
+        foreach (var tab in Tabs)
+            tab.Close();
         Tabs.Clear();
         SelectedTab = null;
+        ShowMarks = false;
         Component = null;
         Enlarged = null;
         Film = null;
@@ -253,6 +296,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         foreach (string name in new[] { nameof(Car), nameof(HasCar), nameof(CarTitle), nameof(CarChassis), nameof(CarPeriod), nameof(CarPicture), nameof(EditionChoices), nameof(HasEditions), nameof(Engines), nameof(ChassisChoices), nameof(HasChassisChoices) })
             OnPropertyChanged(name);
         OnFilterChanged(save: false);
+        UpdateMarks();
     }
 
     // ---- The editions --------------------------------------------------------------------------------------------
@@ -273,6 +317,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
             car = new CarCatalog(library, car.Model, edition);
             foreach (var choice in EditionChoices)
                 choice.Refresh();
+            UpdateMarks();
             OnPropertyChanged(nameof(Engines));
             RebuildTree();
             _ = SearchAsync();
@@ -619,7 +664,10 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         {
             if (!SetProperty(ref query, value))
                 return;
+            if (IsSearching)
+                ShowMarks = false;
             OnPropertyChanged(nameof(IsSearching));
+            OnPropertyChanged(nameof(ShowTree));
             _ = SearchAsync();
         }
     }
@@ -665,6 +713,139 @@ public sealed partial class WorkspaceViewModel : PageViewModel
             Results = found;
     }
 
+    // ---- What the user has marked --------------------------------------------------------------------------------
+
+    /// <summary>The list of the stars and notes takes the place of the tree.</summary>
+    public bool ShowMarks
+    {
+        get => showMarks;
+        set
+        {
+            if (!SetProperty(ref showMarks, value))
+                return;
+            if (value)
+                Query = "";
+            OnPropertyChanged(nameof(ShowTree));
+        }
+    }
+
+    public bool ShowTree => !IsSearching && !showMarks;
+
+    public IReadOnlyList<MarkEntry> Marks
+    {
+        get => marks;
+        private set
+        {
+            if (SetProperty(ref marks, value))
+                OnPropertyChanged(nameof(HasNoMarks));
+        }
+    }
+
+    public bool HasNoMarks => marks.Count == 0;
+
+    public string? MarkProblem => MarkService.Problem;
+
+    void UpdateMarks()
+    {
+        OnPropertyChanged(nameof(MarkProblem));
+        if (car is not { } current)
+        {
+            Marks = [];
+            return;
+        }
+        Marks = MarkService.Of(current.Model.TreeCode).Select(mark =>
+        {
+            var node = mark.Kind == MarkKind.Component ? current.FindComponent(mark.Key).FirstOrDefault() : PinListPage.CodeOf(mark.Key) is { } module ? PinListPage.NodeOf(module) : current.FindDocument(mark.Key);
+            if (mark.Kind == MarkKind.Component)
+                return new MarkEntry(mark, node, $"{mark.Key} {mark.Name}".Trim(), Loc.T("Mark.Component"), Labels.ComponentGlyph);
+            var (title, detail) = node == null ? (mark.Name, "") : Labels.Title(current, node);
+            string kind = node == null ? Loc.T("Mark.Missing") : Labels.Kind(node.Kind);
+            return new MarkEntry(mark, node, title, detail.Length > 0 ? detail : title.EndsWith(kind, StringComparison.Ordinal) ? "" : kind, Labels.Glyph(node?.Kind ?? DocKind.Other));
+        }).OrderByDescending(m => m.IsStarred).ThenBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    // ---- Two documents side by side ------------------------------------------------------------------------------
+
+    /// <summary>The document in the second pane; it is not among the tabs.</summary>
+    public TabViewModel? Side
+    {
+        get => side;
+        private set
+        {
+            if (!SetProperty(ref side, value))
+                return;
+            OnPropertyChanged(nameof(HasSide));
+            OnPropertyChanged(nameof(ActiveTab));
+        }
+    }
+
+    public bool HasSide => side != null;
+
+    /// <summary>The second pane was used last: what is opened next goes there, and the wire on the right is the one of its diagram.</summary>
+    public bool IsSideActive
+    {
+        get => isSideActive && side != null;
+        set
+        {
+            if (isSideActive == value)
+                return;
+            isSideActive = value;
+            OnPropertyChanged(nameof(IsSideActive));
+            OnPropertyChanged(nameof(IsMainActive));
+            OnPropertyChanged(nameof(ActiveTab));
+            OnWireChanged(ActiveTab);
+        }
+    }
+
+    public bool IsMainActive => HasSide && !IsSideActive;
+
+    public TabViewModel? ActiveTab => IsSideActive ? side : selectedTab;
+
+    public IEnumerable<TabViewModel> AllTabs => side == null ? Tabs : Tabs.Append(side);
+
+    /// <summary>Opens a document next to the one that is in use, which stays.</summary>
+    public void OpenBeside(WdsNode node)
+    {
+        if (car == null || !node.IsDocument || SelectedTab == null)
+        {
+            OpenNode(node, newTab: false);
+            return;
+        }
+        Enlarged = null;
+        if (side == null)
+        {
+            Side = new TabViewModel(this);
+            OnPropertyChanged(nameof(IsMainActive));
+        }
+        bool toSide = !IsSideActive;
+        DocumentOpening?.Invoke(toSide, null);
+        (toSide ? side! : SelectedTab).Show(node);
+    }
+
+    /// <summary>Something useful comes first into the new pane: what belongs to the component in the details, or the last document of another tab.</summary>
+    void ToggleSide()
+    {
+        if (side != null)
+        {
+            CloseSide();
+            return;
+        }
+        if (SelectedTab?.Node is not { } current)
+            return;
+        var node = ShowComponent ? component!.Documents.Select(d => d.Node).Concat(component.Diagrams.Select(d => d.Node)).FirstOrDefault(n => n.DocKey != current.DocKey) : null;
+        OpenBeside(node ?? Tabs.LastOrDefault(t => t != SelectedTab && t.Node != null)?.Node ?? current);
+    }
+
+    void CloseSide()
+    {
+        if (side is not { } closing)
+            return;
+        IsSideActive = false;
+        closing.Close();
+        Side = null;
+        OnPropertyChanged(nameof(IsMainActive));
+    }
+
     // ---- Documents and components --------------------------------------------------------------------------------
 
     public ObservableCollection<TabViewModel> Tabs { get; } = [];
@@ -679,7 +860,8 @@ public sealed partial class WorkspaceViewModel : PageViewModel
             if (!SetProperty(ref selectedTab, value))
                 return;
             OnPropertyChanged(nameof(HasTabs));
-            OnWireChanged(value);
+            OnPropertyChanged(nameof(ActiveTab));
+            OnWireChanged(ActiveTab);
         }
     }
 
@@ -721,7 +903,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     public string? SelectedCode => component?.Code;
 
     /// <summary>The wire that was clicked in the open diagram.</summary>
-    public WireViewModel? Wire => selectedTab is { IsDiagram: true, Wire: { } wire } tab && wire.Diagram == tab.Diagram ? wire : null;
+    public WireViewModel? Wire => ActiveTab?.ShownWire;
 
     public bool HasWire => Wire != null;
 
@@ -730,7 +912,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
     internal void OnWireChanged(TabViewModel? tab)
     {
-        if (tab != selectedTab)
+        if (tab != ActiveTab)
             return;
         OnPropertyChanged(nameof(Wire));
         OnPropertyChanged(nameof(HasWire));
@@ -742,7 +924,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         ShowLegend = false;
         Component = null;
         if (Wire?.Wire != wire)
-            SelectedTab?.SelectWire(wire);
+            ActiveTab?.SelectWire(wire);
     }
 
     /// <summary>Opens another diagram the wire is in, with the wire marked there.</summary>
@@ -844,17 +1026,20 @@ public sealed partial class WorkspaceViewModel : PageViewModel
             Reveal(node);
             return;
         }
-        DocumentOpening?.Invoke(words);
         if (newTab || SelectedTab == null)
         {
+            IsSideActive = false;
+            DocumentOpening?.Invoke(false, words);
             var tab = new TabViewModel(this);
             Tabs.Add(tab);
             SelectedTab = tab;
         }
-        if (wire != null)
-            SelectedTab!.Follow(node, wire);
         else
-            SelectedTab!.Show(node);
+            DocumentOpening?.Invoke(IsSideActive, words);
+        if (wire != null)
+            ActiveTab!.Follow(node, wire);
+        else
+            ActiveTab!.Show(node);
         Reveal(node);
     }
 
@@ -884,7 +1069,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     {
         if (car != null && component != null)
             Component = new ComponentViewModel(car, component.Code, filter);
-        foreach (var tab in Tabs)
+        foreach (var tab in AllTabs)
             tab.RefreshForFilter();
     }
 
@@ -901,11 +1086,19 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         if (tab == null)
             return;
         int index = Tabs.IndexOf(tab);
-        tab.SelectWire(null);
+        if (tab == side)
+        {
+            CloseSide();
+            return;
+        }
+        tab.Close();
         Tabs.Remove(tab);
         if (SelectedTab == tab || SelectedTab == null)
             SelectedTab = Tabs.ElementAtOrDefault(Math.Min(index, Tabs.Count - 1));
         OnPropertyChanged(nameof(HasTabs));
+        // The second pane has nothing to be beside of
+        if (Tabs.Count == 0)
+            CloseSide();
     }
 
     protected override void OnLanguageChanged()
@@ -918,7 +1111,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         RebuildTree();
         _ = SearchAsync();
         RefreshComponent();
-        foreach (var tab in Tabs)
+        foreach (var tab in AllTabs)
             tab.Refresh();
     }
 

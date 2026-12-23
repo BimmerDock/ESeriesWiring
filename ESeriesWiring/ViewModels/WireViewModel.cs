@@ -140,19 +140,13 @@ public sealed class WireViewModel : ObservableObject
         return stop switch
         {
             { Kind: WireStopKind.Component, Code: { } code } =>
-                new(Labels.ComponentGlyph, code, code, NameOf(code), stop.Connector == code ? null : stop.Connector, pin.Length > 0 ? pin : stop.Connector ?? "", stop.Place),
+                new(Labels.ComponentGlyph, code, code, Labels.ComponentName(car, code), stop.Connector == code ? null : stop.Connector, pin.Length > 0 ? pin : stop.Connector ?? "", stop.Place),
             { Kind: WireStopKind.Splice, Code: { } code } => new("", code, code, Join(Loc.T("Follow.Splice"), more), null, "", stop.Place),
             { Kind: WireStopKind.Ground, Code: { } code } => new("", code, code, Loc.T("Follow.Ground"), null, "", stop.Place),
             { Kind: WireStopKind.Ground } => new("\uE74B", "", Loc.T("Follow.Body"), "", null, "", stop.Place),
-            { Connector: { } connector } => new(Labels.Glyph(DocKind.Connector), connector, pin.Length > 0 ? pin : connector, Join(NameOf(connector), more), null, "", stop.Place),
+            { Connector: { } connector } => new(Labels.Glyph(DocKind.Connector), connector, pin.Length > 0 ? pin : connector, Join(Labels.ComponentName(car, connector), more), null, "", stop.Place),
             _ => null,
         };
-
-        string NameOf(string code)
-        {
-            string name = car.FindComponent(code).FirstOrDefault()?.Name ?? "";
-            return name.StartsWith(code, StringComparison.OrdinalIgnoreCase) ? name[code.Length..].Trim() : name;
-        }
     }
 
     static WireLink Describe(CarCatalog car, WireContinuation found)

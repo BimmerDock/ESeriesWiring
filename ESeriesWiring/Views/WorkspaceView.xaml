@@ -10,20 +10,8 @@
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance Type=vm:WorkspaceViewModel}">
     <UserControl.Resources>
-        <Style x:Key="SegmentsStyle" TargetType="Border">
-            <Setter Property="Padding" Value="2"/>
-            <Setter Property="CornerRadius" Value="6"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Background" Value="{DynamicResource ControlAltFillColorSecondaryBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}"/>
-        </Style>
-
-        <!-- An icon button of the toolbar -->
-        <Style x:Key="ToolButtonStyle" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
-            <Setter Property="Width" Value="34"/>
-            <Setter Property="Height" Value="32"/>
-            <Setter Property="Padding" Value="0"/>
-        </Style>
+        <!-- Filled when it opens, for the entry under the mouse -->
+        <ContextMenu x:Key="EmptyMenu" x:Shared="False"/>
 
         <!-- Rows as wide as the tree: long names are cut off with "…" instead of scrolling the whole tree sideways -->
         <Style x:Key="TreeItemStyle" TargetType="TreeViewItem">
@@ -122,13 +110,18 @@
         </Style>
 
         <DataTemplate x:Key="LinkTemplate" DataType="{x:Type vm:ComponentLink}">
-            <Button Style="{StaticResource LineButtonStyle}" CommandParameter="{Binding Node}" MouseUp="OnLinkMouseUp"
-                    Command="{Binding DataContext.OpenNodeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
+            <Button Style="{StaticResource LineButtonStyle}" Padding="8,4,2,4" CommandParameter="{Binding Node}" MouseUp="OnLinkMouseUp"
+                    Command="{Binding DataContext.OpenLinkCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="26"/>
                         <ColumnDefinition/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
+                    <Button Grid.Column="2" Style="{StaticResource ToolButtonStyle}" Width="30" Height="28" ToolTip="{l:T Side.Open}" CommandParameter="{Binding Node}"
+                            Command="{Binding DataContext.OpenBesideCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                        <TextBlock Style="{StaticResource GlyphStyle}" FontSize="13" Text="&#xE89A;" Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
+                    </Button>
                     <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="{Binding Glyph}" HorizontalAlignment="Left"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <StackPanel Grid.Column="1">
@@ -157,6 +150,45 @@
                     <TextBlock Text="{Binding Place}" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
                     <TextBlock Text="{Binding InTextNote}" ToolTip="{l:T Search.InText.Tip}" FontSize="12" TextWrapping="Wrap" FontStyle="Italic" Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                Visibility="{Binding InText, Converter={StaticResource BoolToVisibility}}"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="MarkTemplate" DataType="{x:Type vm:MarkEntry}">
+            <Grid Margin="0,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="26"/>
+                    <ColumnDefinition/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="{Binding Glyph}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,5,0,0"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                <StackPanel Grid.Column="1" Margin="0,3,0,0">
+                    <TextBlock Text="{Binding Name}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Detail}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                               Visibility="{Binding Detail, Converter={StaticResource NullToVisibility}}"/>
+                    <TextBlock Text="{Binding Note}" ToolTip="{Binding Note}" FontSize="12" TextWrapping="Wrap" MaxHeight="66" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" Visibility="{Binding Note, Converter={StaticResource NullToVisibility}}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
+                    <Button Style="{StaticResource ToolButtonStyle}" Width="28" Height="28" CommandParameter="{Binding}" ToolTip="{l:T Mark.Toggle}"
+                            Command="{Binding DataContext.UnmarkCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                        <TextBlock FontSize="13" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource GlyphStyle}">
+                                    <Setter Property="Text" Value="&#xE734;"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsStarred}" Value="True">
+                                            <Setter Property="Text" Value="&#xE735;"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Button>
+                    <Button Style="{StaticResource ToolButtonStyle}" Width="28" Height="28" Click="OnDeleteMark" ToolTip="{l:T Mark.Delete}">
+                        <TextBlock Style="{StaticResource GlyphStyle}" FontSize="12" Text="&#xE74D;" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    </Button>
                 </StackPanel>
             </Grid>
         </DataTemplate>
@@ -405,6 +437,9 @@
                     <Button DockPanel.Dock="Right" Style="{StaticResource ToolButtonStyle}" Margin="4,0,0,0" Command="{Binding CollapseTreeCommand}" ToolTip="{l:T Tree.Collapse}">
                         <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="&#xF165;"/>
                     </Button>
+                    <ToggleButton DockPanel.Dock="Right" Width="34" Height="32" Padding="0" Margin="4,0,0,0" IsChecked="{Binding ShowMarks}" ToolTip="{l:T Mark.List}">
+                        <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="&#xE728;"/>
+                    </ToggleButton>
                     <c:SearchBox x:Name="Search" Text="{Binding Query}" Placeholder="{l:T Workspace.Search}" ToolTip="Ctrl+K"/>
                 </DockPanel>
 
@@ -412,13 +447,26 @@
                     <TreeView x:Name="Tree" ItemsSource="{Binding Roots}" ItemContainerStyle="{StaticResource TreeItemStyle}" BorderThickness="0" Background="Transparent"
                               VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
                               ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                              MouseUp="OnTreeMouseUp" PreviewMouseLeftButtonUp="OnTreeClick" KeyDown="OnTreeKeyDown"
-                              Visibility="{Binding IsSearching, Converter={StaticResource InverseBoolToVisibility}}"/>
+                              MouseUp="OnTreeMouseUp" PreviewMouseLeftButtonUp="OnTreeClick" KeyDown="OnTreeKeyDown" ContextMenuOpening="OnTreeMenu" ContextMenu="{StaticResource EmptyMenu}"
+                              Visibility="{Binding ShowTree, Converter={StaticResource BoolToVisibility}}"/>
+
+                    <!-- What the user has marked in this car -->
+                    <DockPanel Visibility="{Binding ShowMarks, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock DockPanel.Dock="Top" Text="{l:T Mark.Title}" Style="{StaticResource SectionHeaderStyle}" Margin="8,4,0,6"/>
+                        <Grid>
+                            <ListBox x:Name="MarkList" ItemsSource="{Binding Marks}" ItemTemplate="{StaticResource MarkTemplate}" BorderThickness="0" Background="Transparent"
+                                     ItemContainerStyle="{StaticResource ListRowStyle}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel"
+                                     PreviewMouseLeftButtonUp="OnMarkClick" MouseUp="OnMarkMouseUp" KeyDown="OnMarkKeyDown" ContextMenuOpening="OnMarkMenu" ContextMenu="{StaticResource EmptyMenu}"/>
+                            <TextBlock Text="{l:T Mark.None}" Style="{StaticResource SecondaryTextStyle}" Margin="12" TextAlignment="Center"
+                                       Visibility="{Binding HasNoMarks, Converter={StaticResource BoolToVisibility}}"/>
+                        </Grid>
+                    </DockPanel>
 
                     <Grid Visibility="{Binding IsSearching, Converter={StaticResource BoolToVisibility}}">
                         <ListBox x:Name="ResultList" ItemsSource="{Binding Results}" ItemTemplate="{StaticResource ResultTemplate}" BorderThickness="0" Background="Transparent"
                                  ItemContainerStyle="{StaticResource ListRowStyle}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                 VirtualizingPanel.ScrollUnit="Pixel" PreviewMouseLeftButtonUp="OnResultClick" MouseUp="OnResultMouseUp" KeyDown="OnResultKeyDown"/>
+                                 VirtualizingPanel.ScrollUnit="Pixel" PreviewMouseLeftButtonUp="OnResultClick" MouseUp="OnResultMouseUp" KeyDown="OnResultKeyDown"
+                                 ContextMenuOpening="OnResultMenu" ContextMenu="{StaticResource EmptyMenu}"/>
                         <TextBlock Text="{l:T Search.None}" Style="{StaticResource SecondaryTextStyle}" Margin="12" TextAlignment="Center"
                                    Visibility="{Binding HasNoResults, Converter={StaticResource BoolToVisibility}}"/>
                     </Grid>
@@ -456,6 +504,10 @@
                     </ListBox>
                 </DockPanel>
 
+                <Border DockPanel.Dock="Top" Style="{StaticResource WarningBarStyle}" Margin="0,0,0,6" Visibility="{Binding MarkProblem, Converter={StaticResource NullToVisibility}}">
+                    <TextBlock Text="{Binding MarkProblem}" TextWrapping="Wrap"/>
+                </Border>
+
                 <Grid>
                     <!-- Nothing open: how to begin -->
                     <StackPanel VerticalAlignment="Center" MaxWidth="440" Margin="24"
@@ -465,156 +517,17 @@
                         <TextBlock Text="{l:T Workspace.Start.Tips}" Style="{StaticResource SecondaryTextStyle}" TextAlignment="Center" Margin="0,10,0,0" LineHeight="21"/>
                     </StackPanel>
 
-                    <Border CornerRadius="0,8,0,0" Background="{DynamicResource ControlFillColorDefaultBrush}"
-                            Visibility="{Binding HasTabs, Converter={StaticResource BoolToVisibility}}">
-                        <DockPanel>
-                            <Grid DockPanel.Dock="Top" Margin="8,8,8,8" SizeChanged="OnHeaderSizeChanged">
-                                <Grid.RowDefinitions>
-                                    <RowDefinition/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
-                                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding BackCommand}" ToolTip="{l:T Tool.Back}">
-                                        <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="&#xE72B;"/>
-                                    </Button>
-                                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding ForwardCommand}" ToolTip="{l:T Tool.Forward}">
-                                        <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="&#xE72A;"/>
-                                    </Button>
-                                </StackPanel>
-                                <StackPanel x:Name="TitleBox" Grid.Column="1" Margin="8,0,12,0" DataContext="{Binding SelectedTab}">
-                                    <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Place}"/>
-                                    <TextBlock Text="{Binding Detail}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}"
-                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                               Visibility="{Binding Detail, Converter={StaticResource NullToVisibility}}"/>
-                                    <TextBlock DataContext="{Binding Need}" MaxHeight="120" Style="{StaticResource NeedNoteStyle}"/>
-                                    <!-- What the editions have: the versions can be switched when they differ -->
-                                    <WrapPanel Margin="0,4,0,0" Visibility="{Binding VersionText, Converter={StaticResource NullToVisibility}}">
-                                        <Border Style="{StaticResource SegmentsStyle}" Margin="0,0,8,0"
-                                                Visibility="{Binding HasVersions, Converter={StaticResource BoolToVisibility}}">
-                                            <ItemsControl ItemsSource="{Binding Versions}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate>
-                                                        <StackPanel Orientation="Horizontal"/>
-                                                    </ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate DataType="{x:Type vm:VersionChoice}">
-                                                        <RadioButton Style="{StaticResource SegmentButtonStyle}" Padding="8,2" FontSize="12" GroupName="Version" Content="{Binding Text}"
-                                                                     ToolTip="{Binding ToolTip}" IsChecked="{Binding IsSelected}"/>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </Border>
-                                        <TextBlock Text="{Binding VersionText}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" ToolTip="{Binding VersionTip}">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsChanged}" Value="True">
-                                                            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding IsOldOnly}" Value="True">
-                                                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                    </WrapPanel>
-                                </StackPanel>
-                                <StackPanel x:Name="ToolBox" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Right">
-                                    <StackPanel Orientation="Horizontal" Visibility="{Binding SelectedTab.CanFind, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
-                                        <TextBlock Text="{Binding MatchText, ElementName=DiagramBox}" VerticalAlignment="Center" FontSize="12" Margin="0,0,8,0"
-                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                                   Visibility="{Binding SelectedTab.IsDiagram, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"/>
-                                        <TextBlock Text="{Binding SelectedTab.Sheets.MatchText}" VerticalAlignment="Center" FontSize="12" Margin="0,0,8,0"
-                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                                   Visibility="{Binding SelectedTab.IsSheets, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"/>
-                                        <c:SearchBox x:Name="FindBox" Width="170" Placeholder="{l:T Tool.Find}" ToolTip="{l:T Tool.Find.Tip}" Margin="0,0,4,0"/>
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Visibility="{Binding SelectedTab.IsDiagram, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
-                                        <ToggleButton x:Name="WireToggle" Width="34" Height="32" Padding="0" Margin="2,0" ToolTip="{l:T Tool.WireColours}">
-                                            <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="&#xE790;"/>
-                                        </ToggleButton>
-                                        <ToggleButton x:Name="PaintToggle" Width="34" Height="32" Padding="0" Margin="2,0" ToolTip="{l:T Tool.PaintWires}">
-                                            <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="&#xE771;"/>
-                                        </ToggleButton>
-                                        <ToggleButton Width="34" Height="32" Padding="0" Margin="2,0" ToolTip="{l:T Tool.Legend}" IsChecked="{Binding ShowLegend}">
-                                            <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="&#xE82D;"/>
-                                        </ToggleButton>
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Visibility="{Binding SelectedTab.CanZoom, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
-                                        <Button Style="{StaticResource ToolButtonStyle}" Click="OnZoomOut" ToolTip="{l:T Tool.ZoomOut}">
-                                            <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="&#xE71F;"/>
-                                        </Button>
-                                        <Button Style="{StaticResource ToolButtonStyle}" Width="54" Click="OnFit" ToolTip="{l:T Tool.Zoom.Tip}">
-                                            <TextBlock x:Name="ZoomText" FontSize="12" Text="100 %"/>
-                                        </Button>
-                                        <Button Style="{StaticResource ToolButtonStyle}" Click="OnZoomIn" ToolTip="{l:T Tool.ZoomIn}">
-                                            <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="&#xE8A3;"/>
-                                        </Button>
-                                        <Button Style="{StaticResource ToolButtonStyle}" Click="OnFit" ToolTip="{l:T Tool.Fit}">
-                                            <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="&#xE9A6;"/>
-                                        </Button>
-                                    </StackPanel>
-                                    <Button x:Name="PrintButton" Style="{StaticResource ToolButtonStyle}" Click="OnPrint" ToolTip="{l:T Tool.Print}">
-                                        <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="&#xE749;"/>
-                                    </Button>
-                                </StackPanel>
-                            </Grid>
-
-                            <Border DockPanel.Dock="Top" Style="{StaticResource WarningBarStyle}" Margin="12,0,12,8"
-                                    Visibility="{Binding SelectedTab.IsTruncated, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
-                                <TextBlock Text="{l:T Doc.Truncated}" TextWrapping="Wrap"/>
-                            </Border>
-
-                            <Grid>
-                                <c:DiagramView x:Name="DiagramBox" Diagram="{Binding SelectedTab.Diagram}" SelectedCode="{Binding SelectedCode}" SelectedWire="{Binding Wire.Wire}"
-                                               FindText="{Binding Text, ElementName=FindBox}" ShowWireColours="{Binding IsChecked, ElementName=WireToggle}" PaintWires="{Binding IsChecked, ElementName=PaintToggle}"
-                                               CodeClicked="OnCodeClicked" WireClicked="OnWireClicked"
-                                               Visibility="{Binding SelectedTab.IsDiagram, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"/>
-                                <c:PictureView x:Name="PictureBox" Picture="{Binding SelectedTab.Picture}"
-                                               Visibility="{Binding SelectedTab.IsPicture, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"/>
-                                <FlowDocumentScrollViewer x:Name="PageBox" Document="{Binding SelectedTab.Page}" IsToolBarVisible="False" MinZoom="60" MaxZoom="250" HorizontalScrollBarVisibility="Auto"
-                                                          VerticalScrollBarVisibility="Auto"
-                                                          Visibility="{Binding SelectedTab.IsPage, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"/>
-                                <!-- A manual: its pages, and below them the buttons to go through them -->
-                                <DockPanel Visibility="{Binding SelectedTab.IsSheets, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
-                                    <Grid DockPanel.Dock="Bottom" Margin="8,6">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition/>
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding SelectedTab.Sheets.PageTitle}" ToolTip="{Binding SelectedTab.Sheets.PageTitle}" FontSize="12" VerticalAlignment="Center"
-                                                   TextTrimming="CharacterEllipsis" Margin="4,0,12,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal"
-                                                    Visibility="{Binding SelectedTab.Sheets.HasSeveral, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
-                                            <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding SelectedTab.Sheets.PreviousCommand}" ToolTip="{l:T Sheets.Previous}">
-                                                <TextBlock Style="{StaticResource GlyphStyle}" FontSize="12" Text="&#xE76B;"/>
-                                            </Button>
-                                            <TextBlock Text="{Binding SelectedTab.Sheets.PageText}" FontSize="13" VerticalAlignment="Center" TextAlignment="Center" MinWidth="110"/>
-                                            <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding SelectedTab.Sheets.NextCommand}" ToolTip="{l:T Sheets.Next}">
-                                                <TextBlock Style="{StaticResource GlyphStyle}" FontSize="12" Text="&#xE76C;"/>
-                                            </Button>
-                                        </StackPanel>
-                                    </Grid>
-                                    <Grid>
-                                        <c:SheetView x:Name="SheetBox" Sheets="{Binding SelectedTab.Sheets}" FindText="{Binding Text, ElementName=FindBox}"/>
-                                        <TextBlock Text="{Binding SelectedTab.Sheets.Problem}" Style="{StaticResource SecondaryTextStyle}" FontSize="14" TextAlignment="Center"
-                                                   VerticalAlignment="Center" MaxWidth="460" Margin="24"/>
-                                    </Grid>
-                                </DockPanel>
-                                <TextBlock Text="{Binding SelectedTab.Problem}" Style="{StaticResource SecondaryTextStyle}" FontSize="14" TextAlignment="Center"
-                                           VerticalAlignment="Center" MaxWidth="460" Margin="24"/>
-                            </Grid>
-                        </DockPanel>
-                    </Border>
+                    <Grid Visibility="{Binding HasTabs, Converter={StaticResource BoolToVisibility}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition x:Name="MainColumn" MinWidth="240"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition x:Name="SideColumn" Width="0"/>
+                        </Grid.ColumnDefinitions>
+                        <views:DocumentView x:Name="MainBox" DataContext="{Binding SelectedTab}" Tag="{Binding DataContext.IsMainActive, RelativeSource={RelativeSource AncestorType=UserControl, AncestorLevel=1}}"/>
+                        <GridSplitter x:Name="SideSplitter" Grid.Column="1" Width="6" Background="Transparent" HorizontalAlignment="Center" VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext"
+                                      Visibility="{Binding HasSide, Converter={StaticResource BoolToVisibility}}"/>
+                        <views:DocumentView x:Name="SideBox" Grid.Column="2" IsSide="True" DataContext="{Binding Side}" Tag="{Binding DataContext.IsSideActive, RelativeSource={RelativeSource AncestorType=UserControl, AncestorLevel=1}}"/>
+                    </Grid>
                 </Grid>
             </DockPanel>
 
@@ -652,11 +565,30 @@
                             <TextBlock Text="{Binding Code}" FontSize="20" FontWeight="SemiBold"/>
                             <TextBlock Text="{Binding Name}" TextWrapping="Wrap" Style="{StaticResource SecondaryTextStyle}" FontSize="14"/>
                         </StackPanel>
-                        <Button Grid.Column="1" Style="{StaticResource ToolButtonStyle}" VerticalAlignment="Top" ToolTip="{l:T Common.Hide}"
-                                Command="{Binding DataContext.CloseComponentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
-                            <TextBlock Style="{StaticResource GlyphStyle}" FontSize="12" Text="&#xE711;"/>
-                        </Button>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                            <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding Mark.ToggleStarCommand}" ToolTip="{Binding Mark.StarTip}">
+                                <TextBlock Style="{StaticResource GlyphStyle}" FontSize="15" Text="{Binding Mark.StarGlyph}" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
+                            </Button>
+                            <ToggleButton Width="34" Height="32" Padding="0" Margin="2,0" IsChecked="{Binding Mark.ShowNote, FallbackValue=False}" ToolTip="{l:T Mark.Note.Tip}">
+                                <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="&#xE70B;"/>
+                            </ToggleButton>
+                            <Button Style="{StaticResource ToolButtonStyle}" ToolTip="{l:T Common.Hide}"
+                                    Command="{Binding DataContext.CloseComponentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                <TextBlock Style="{StaticResource GlyphStyle}" FontSize="12" Text="&#xE711;"/>
+                            </Button>
+                        </StackPanel>
                     </Grid>
+                    <TextBox DockPanel.Dock="Top" Margin="8,0,8,10" Text="{Binding Mark.Note, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="160"
+                             VerticalScrollBarVisibility="Auto" ToolTip="{l:T Mark.Note.Hint}" AutomationProperties.Name="{l:T Mark.Note}" IsVisibleChanged="OnNoteVisibleChanged"
+                             Visibility="{Binding Mark.ShowNote, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"/>
+                    <Button DockPanel.Dock="Top" HorizontalAlignment="Stretch" Margin="8,0,8,10" ToolTip="{l:T Pins.Tip}"
+                            Command="{Binding DataContext.PinListCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            Visibility="{Binding HasPinList, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource GlyphStyle}" FontSize="14" Text="&#xE9D5;"/>
+                            <TextBlock Text="{l:T Pins.Title}" Margin="10,0,0,0"/>
+                        </StackPanel>
+                    </Button>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Margin="0,0,12,16">
                             <Border Style="{StaticResource InfoBarStyle}" Margin="8,0,0,10" Visibility="{Binding IsUnknown, Converter={StaticResource BoolToVisibility}}">

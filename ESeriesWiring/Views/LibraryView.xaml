@@ -51,7 +51,7 @@
                         <Button Content="{l:T Library.Save}" Command="{Binding SaveCommand}" Margin="0,0,8,8"/>
                         <Button Content="{l:T Library.Load}" Command="{Binding LoadCommand}" Margin="0,0,8,8"/>
                         <Button Content="{l:T Common.OpenFolder}" Command="{Binding OpenFolderCommand}" Margin="0,0,8,8"/>
-                        <Button Content="{l:T Library.ReadAgain}" Command="{Binding OpenImportCommand}" Margin="0,0,0,8"
+                        <Button Content="{Binding ReadWdsText}" Command="{Binding OpenImportCommand}" Margin="0,0,0,8"
                                 Visibility="{Binding ShowImport, Converter={StaticResource InverseBoolToVisibility}}"/>
                     </WrapPanel>
                     <TextBlock Style="{StaticResource SecondaryTextStyle}" Text="{l:T Library.CopyHint}" Margin="0,4,0,0"/>
@@ -99,7 +99,8 @@
             </Border>
         </StackPanel>
 
-        <!-- Reading in -->
+        <!-- Reading in: WDS, ISTA and the manuals, each of them is enough -->
+        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="{l:T Import.Sources}" Visibility="{Binding HasLibrary, Converter={StaticResource InverseBoolToVisibility}}"/>
         <StackPanel Visibility="{Binding ShowImport, Converter={StaticResource BoolToVisibility}}">
             <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="{l:T Import.Title}"/>
             <Border Style="{StaticResource CardStyle}">
@@ -110,6 +111,7 @@
                             <ProgressBar IsIndeterminate="{Binding IsScanning}" Width="120" VerticalAlignment="Center"/>
                             <TextBlock Text="{l:T Import.Scanning}" Margin="12,0,0,0"/>
                         </StackPanel>
+                        <TextBlock Text="{l:T Import.None}" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="{Binding HasNoWds, Converter={StaticResource BoolToVisibility}}"/>
                         <ItemsControl ItemsSource="{Binding Sources}" Margin="0,12,0,0" Visibility="{Binding HasSources, Converter={StaticResource BoolToVisibility}}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:SourceChoice}">

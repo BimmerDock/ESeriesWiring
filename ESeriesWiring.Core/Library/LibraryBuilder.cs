@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO.Compression;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -58,6 +59,8 @@ public static partial class LibraryBuilder
             BuildResult result;
             using (var connection = LibraryFormat.Open(temporary, SqliteOpenMode.ReadWriteCreate, pooled: false))
                 result = new Job(connection, sources, ista, manuals, progress, cancel).Run(create: !keep);
+            // Reading in takes minutes, and the user may have written a note meanwhile
+            MarkStore.Merge(temporary, MarkStore.TryRead(target));
             File.Move(temporary, target, overwrite: true);
             return result with { Duration = DateTime.UtcNow - started };
         }
@@ -327,6 +330,11 @@ public static partial class LibraryBuilder
                             failed.Enqueue((nameOf(source), ex.Message));
                         }
                     });
+                }
+                catch (AggregateException ex)
+                {
+                    // One fault is enough to say, and the caller knows what to do with it
+                    ExceptionDispatchInfo.Throw(ex.InnerExceptions[0]);
                 }
                 finally
                 {

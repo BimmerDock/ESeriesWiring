@@ -7,6 +7,9 @@ public sealed class WdsDocument
 
     public IReadOnlyList<DocBlock> Blocks { get; init; } = [];
 
+    /// <summary>In a window narrower than this it is scrolled sideways, and not squeezed further.</summary>
+    public double MinWidth { get; init; } = 560;
+
     /// <summary>The file ended in the middle (a few pages of the original are damaged).</summary>
     public bool IsTruncated { get; init; }
 

@@ -222,6 +222,34 @@ public sealed class IstaTests : IDisposable
     }
 
     [Fact]
+    public void An_ista_is_enough_without_a_wds()
+    {
+        var library = Add(MakeIsta());
+        Assert.True(Assert.Single(library.Editions).IsIsta);
+        Assert.Contains(library.Models, m => m.Code == "e84");
+        Assert.All(library.Models, m => Assert.Null(m.Picture));
+        Assert.Null(library.ReadLegend());
+
+        var car = Car(library, "e87");
+        Assert.NotNull(car.FindDocument("SP1"));
+        Assert.NotNull(car.FindDocument("SP_NEW"));
+        Assert.Equal("BR/VI", library.ReadDiagram(Assert.Single(library.GetVersions("SP1"))).Texts[^1].Text);
+        Assert.Contains(car.Search("A1", new VehicleFilter()), h => h.Kind == HitKind.Component);
+        Assert.NotEmpty(library.SearchEntries("A1"));
+
+        // A WDS can still follow
+        WiringLibrary.ReleaseFiles();
+        LibraryBuilder.Build(wds.LibraryFile, wds.Sources, null, keep: true, null, CancellationToken.None);
+        library = WiringLibrary.Open(wds.LibraryFile);
+        Assert.Equal([100, 15, 12], library.Editions.Select(e => e.Id));
+        car = Car(library, "e87");
+        Assert.NotNull(car.FindDocument("SP_OLD"));
+        Assert.NotNull(car.FindDocument("SP_NEW"));
+        Assert.NotNull(car.Model.Picture);
+        Assert.NotNull(library.ReadLegend());
+    }
+
+    [Fact]
     public void What_ista_has_in_no_folder_is_still_there()
     {
         wds.Build();

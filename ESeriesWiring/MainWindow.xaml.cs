@@ -58,7 +58,7 @@ public partial class MainWindow : Window
     {
         if (viewModel.IsWorkspaceOpen && e.ChangedButton is MouseButton.XButton1 or MouseButton.XButton2)
         {
-            viewModel.Workspace.SelectedTab?.Go(e.ChangedButton == MouseButton.XButton1 ? -1 : 1);
+            viewModel.Workspace.ActiveTab?.Go(e.ChangedButton == MouseButton.XButton1 ? -1 : 1);
             e.Handled = true;
         }
         base.OnPreviewMouseDown(e);
@@ -68,6 +68,7 @@ public partial class MainWindow : Window
     {
         AppSettings.Current.Window = WindowPlacement.Capture(this);
         AppSettings.Save();
+        MarkService.Save();
         base.OnClosing(e);
     }
 }

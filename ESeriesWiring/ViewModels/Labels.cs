@@ -66,6 +66,24 @@ static class Labels
         _ => series,
     };
 
+    /// <summary>The name of a component without its code: "X114 Heated rear window" is a "Heated rear window". Empty when it is not known.</summary>
+    public static string ComponentName(CarCatalog car, string code)
+    {
+        string name = car.FindComponent(code).FirstOrDefault()?.Name ?? "";
+        return name.StartsWith(code, StringComparison.OrdinalIgnoreCase) ? name[code.Length..].Trim() : name;
+    }
+
+    /// <summary>What a document is called where its folder is not to be seen.</summary>
+    public static (string Title, string Detail) Title(CarCatalog? car, WdsNode node)
+    {
+        if (PinListPage.CodeOf(node.DocKey) is { } module)
+            return ($"{module} – {Loc.T("Pins.Title")}", car == null ? "" : ComponentName(car, module));
+        var parent = car?.ParentOf(node);
+        var (title, detail) = Entry(node, parent);
+        // Inside a component folder the entry says "Pin assignment": as a title it needs the component too
+        return (parent?.Code != null && title == Kind(node.Kind) ? $"{parent.Code} – {title}" : title, detail);
+    }
+
     public static string Chassis(LibraryModel model) => string.Join(" · ", model.Chassis);
 
     /// <summary>"03/1994 – 09/1998", "from 09/1998" or empty.</summary>

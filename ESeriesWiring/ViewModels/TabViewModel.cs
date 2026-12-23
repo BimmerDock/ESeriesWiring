@@ -1,4 +1,5 @@
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using BimmerDock.Ista;
 using ESeriesWiring.Controls;
@@ -33,15 +34,29 @@ public sealed class VersionChoice(TabViewModel owner, IReadOnlyList<DocVersion> 
 }
 
 /// <summary>A tab with the document it shows and the ones before and after it.</summary>
-public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObject
+public sealed class TabViewModel : ObservableObject
 {
     readonly List<WdsNode> history = [];
     int position = -1;
     DocVersion? version;
+    /// <summary>What is shown as a page. Built again for paper, in its colours.</summary>
+    Func<FlowDocument>? build;
+    CancellationTokenSource? listing;
     int loading;
     WireViewModel? wire;
 
-    public WorkspaceViewModel Workspace { get; } = workspace;
+    public TabViewModel(WorkspaceViewModel workspace)
+    {
+        Workspace = workspace;
+        BackCommand = new RelayCommand(() => Go(-1), () => CanGoBack);
+        ForwardCommand = new RelayCommand(() => Go(1), () => CanGoForward);
+    }
+
+    public WorkspaceViewModel Workspace { get; }
+
+    public ICommand BackCommand { get; }
+
+    public ICommand ForwardCommand { get; }
 
     public WdsNode? Node => history.ElementAtOrDefault(position);
 
@@ -52,6 +67,9 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
     public string Glyph => Node == null ? "" : Labels.Glyph(Node.Kind);
 
     public string KindText => Node == null ? "" : Labels.Kind(Node.Kind);
+
+    /// <summary>The star and the note of the document.</summary>
+    public MarkViewModel? Mark { get; private set; }
 
     /// <summary>What the car must have for the document, or null.</summary>
     public NeedNote? Need { get; private set; }
@@ -71,6 +89,9 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
     /// <summary>Instead of the document: it is missing or damaged.</summary>
     public string? Problem { get; private set; }
 
+    /// <summary>The retrofit list is being made from the diagrams.</summary>
+    public bool IsListing { get; private set; }
+
     /// <summary>The original page ends in the middle.</summary>
     public bool IsTruncated { get; private set; }
 
@@ -83,12 +104,16 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
             if (wire == value)
                 return;
             // The tab it comes from may still show it
-            if (wire != null && Workspace.Tabs.All(t => t == this || t.wire != wire))
+            if (wire != null && Workspace.AllTabs.All(t => t == this || t.wire != wire))
                 wire.Stop();
             SetProperty(ref wire, value);
+            OnPropertyChanged(nameof(ShownWire));
             Workspace.OnWireChanged(this);
         }
     }
+
+    /// <summary>The wire when it is in the diagram that is open now.</summary>
+    public WireViewModel? ShownWire => IsDiagram && wire != null && wire.Diagram == Diagram ? wire : null;
 
     public bool IsDiagram => Diagram != null;
 
@@ -102,6 +127,9 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
     public bool CanFind => IsDiagram || IsSheets;
 
     public bool CanZoom => Problem == null && (IsDiagram || IsPicture || IsPage || IsSheets);
+
+    /// <summary>There is something to print or save.</summary>
+    public bool CanSave => CanZoom;
 
     public bool CanGoBack => position > 0;
 
@@ -166,6 +194,24 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
         OnPropertyChanged(nameof(Need));
         if (wire != null && wire.Diagram == Diagram)
             SelectWire(wire.Wire);
+        if (PinListPage.CodeOf(Node?.DocKey) != null)
+            _ = LoadAsync();
+    }
+
+    /// <summary>The tab is closed: nothing is to be searched for it any more.</summary>
+    public void Close()
+    {
+        listing?.Cancel();
+        SelectWire(null);
+    }
+
+    /// <summary>The page once more, black on white; null when something else is shown.</summary>
+    public FlowDocument? BuildForPaper()
+    {
+        if (build?.Invoke() is not { } page)
+            return null;
+        PageBuilder.UsePaperColours(page);
+        return page;
     }
 
     public void Go(int step)
@@ -181,6 +227,8 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
     {
         Describe();
         Sheets?.Refresh();
+        if (PinListPage.CodeOf(Node?.DocKey) != null)
+            _ = LoadAsync();
         _ = CompareAsync();
     }
 
@@ -203,11 +251,8 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
     {
         if (Node is not { } node || LibraryService.Library is not { } library)
             return;
-        var parent = Workspace.Car?.ParentOf(node);
-        (Title, Detail) = Labels.Entry(node, parent);
-        // Inside a component folder the entry says "Pin assignment": as a title it needs the component too
-        if (parent?.Code != null && Title == Labels.Kind(node.Kind))
-            Title = $"{parent.Code} – {Title}";
+        (Title, Detail) = Labels.Title(Workspace.Car, node);
+        Mark = Workspace.Car == null ? null : new MarkViewModel(Workspace.Car.Model.TreeCode, MarkKind.Document, node.DocKey!, Title);
         Need = Labels.NoteOf(Workspace.Car, node, Workspace.Filter);
         Place = Workspace.Car == null ? "" : string.Join(" › ", Workspace.Car.PathTo(node).Select(n => n.Name));
 
@@ -223,9 +268,9 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
             : contents.Count > 1 ? Loc.T("Doc.Comparing")
             : allVersions.Count == 1 ? Loc.T("Doc.Only", In(allVersions[0].Edition))
             : Loc.T("Doc.Same", string.Join(" = ", allVersions.Select(v => Labels.Edition(v.Edition))));
-        foreach (string name in new[] { nameof(IsChanged), nameof(Node), nameof(Title), nameof(Detail), nameof(Need), nameof(Glyph), nameof(KindText), nameof(Place), nameof(CanGoBack), nameof(CanGoForward), nameof(Versions), nameof(HasVersions), nameof(VersionText), nameof(VersionTip), nameof(IsOldOnly) })
+        foreach (string name in new[] { nameof(IsChanged), nameof(Mark), nameof(Node), nameof(Title), nameof(Detail), nameof(Need), nameof(Glyph), nameof(KindText), nameof(Place), nameof(CanGoBack), nameof(CanGoForward), nameof(Versions), nameof(HasVersions), nameof(VersionText), nameof(VersionTip), nameof(IsOldOnly) })
             OnPropertyChanged(name);
-        System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        CommandManager.InvalidateRequerySuggested();
     }
 
     /// <summary>"in ISTA", "a v15-ben"</summary>
@@ -280,8 +325,14 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
     async Task LoadAsync()
     {
         int ticket = ++loading;
+        listing?.Cancel();
         if (LibraryService.Library is not { } library || Node is not { } node)
             return;
+        if (PinListPage.CodeOf(node.DocKey) is { } module)
+        {
+            await ListAsync(library, module, ticket);
+            return;
+        }
         if (version is not { } wanted)
         {
             Set(problem: Loc.T("Doc.Missing", node.DocKey!));
@@ -323,11 +374,7 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
                 Set(picture: picture, truncated: page.IsTruncated);
                 return;
             }
-            var builder = new PageBuilder(name => Labels.Picture(library.ReadImage(name, wanted.Edition)),
-                code => Workspace.Car?.IsComponent(code) == true, Workspace.OpenCode,
-                clicked => Workspace.Enlarged = new EnlargedPicture(clicked, Title, Detail, null),
-                film => _ = Workspace.PlayAsync(film, Title));
-            Set(page: builder.Build(page), truncated: page.IsTruncated);
+            ShowPage(page, name => Labels.Picture(library.ReadImage(name, wanted.Edition)));
         }
         catch (Exception ex) when (ex is System.Xml.XmlException or InvalidDataException or IOException or Microsoft.Data.Sqlite.SqliteException)
         {
@@ -337,7 +384,41 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
         }
     }
 
-    void Set(Diagram? diagram = null, FlowDocument? page = null, ImageSource? picture = null, SheetsViewModel? sheets = null, string? problem = null, bool truncated = false)
+    void ShowPage(WdsDocument page, Func<string, ImageSource?> image)
+    {
+        var builder = new PageBuilder(image, code => Workspace.Car?.IsComponent(code) == true, Workspace.OpenCode,
+            clicked => Workspace.Enlarged = new EnlargedPicture(clicked, Title, Detail, null),
+            film => _ = Workspace.PlayAsync(film, Title));
+        Set(page: builder.Build(page), truncated: page.IsTruncated);
+        build = () => builder.Build(page);
+    }
+
+    /// <summary>Makes the retrofit list of a module for the car as it is told by the filter.</summary>
+    async Task ListAsync(WiringLibrary library, string module, int ticket)
+    {
+        if (Workspace.Car is not { } car)
+            return;
+        var filter = Workspace.Filter;
+        var cancel = listing = new CancellationTokenSource();
+        Set(listing: true);
+        try
+        {
+            var list = await Task.Run(() => PinList.Of(library, car, filter, module, cancel.Token), cancel.Token);
+            if (ticket == loading)
+                ShowPage(PinListPage.Build(list, car, Workspace.CarText, Workspace.HasFilter), _ => null);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex) when (ex is AggregateException or IOException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            Log.Error($"The wires of {module} cannot be listed", ex);
+            if (ticket == loading)
+                Set(problem: Loc.T("Doc.Damaged", module, ex.Message));
+        }
+    }
+
+    void Set(Diagram? diagram = null, FlowDocument? page = null, ImageSource? picture = null, SheetsViewModel? sheets = null, string? problem = null, bool truncated = false, bool listing = false)
     {
         Diagram = diagram;
         Page = page;
@@ -345,7 +426,9 @@ public sealed class TabViewModel(WorkspaceViewModel workspace) : ObservableObjec
         Sheets = sheets;
         Problem = problem;
         IsTruncated = truncated;
-        foreach (string name in new[] { nameof(Diagram), nameof(Page), nameof(Picture), nameof(Sheets), nameof(Problem), nameof(IsTruncated), nameof(IsDiagram), nameof(IsPage), nameof(IsPicture), nameof(IsSheets), nameof(CanFind), nameof(CanZoom) })
+        IsListing = listing;
+        build = null;
+        foreach (string name in new[] { nameof(Diagram), nameof(Page), nameof(Picture), nameof(Sheets), nameof(Problem), nameof(IsTruncated), nameof(IsListing), nameof(ShownWire), nameof(CanSave), nameof(IsDiagram), nameof(IsPage), nameof(IsPicture), nameof(IsSheets), nameof(CanFind), nameof(CanZoom) })
             OnPropertyChanged(name);
         if (diagram != null && wire != null && wire.Diagram != diagram)
             SelectWire(WireMap.Of(diagram).Find(wire.Wire, anyColour: wire.DocKey == Node?.DocKey));

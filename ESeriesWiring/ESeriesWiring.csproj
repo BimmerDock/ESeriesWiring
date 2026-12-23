@@ -13,7 +13,7 @@
 
     <AssemblyTitle>ESeries Wiring</AssemblyTitle>
     <Product>ESeriesWiring</Product>
-    <Description>Shows the wiring diagrams, pin assignments, connector views and component locations of your own BMW WDS data.</Description>
+    <Description>Shows the wiring diagrams, pin assignments, connector views and component locations of your own BMW WDS or ISTA.</Description>
     <Authors>BimmerDock</Authors>
     <Company>BimmerDock</Company>
     <Copyright>Copyright © 2026 BimmerDock. MIT License.</Copyright>

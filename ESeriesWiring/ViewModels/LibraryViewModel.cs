@@ -46,7 +46,7 @@ public sealed class LibraryViewModel : PageViewModel
     /// <summary>Both known editions need about 840 MB; the old library stays until the new one is complete.</summary>
     const long NeededPerEdition = 700_000_000, NeededForIsta = 800_000_000, NeededForManuals = 2_200_000_000;
 
-    bool isScanning, isBuilding, isImportOpen, isIstaOpen, isManualsOpen;
+    bool isScanning, isBuilding, isImportOpen, isIstaOpen, isManualsOpen, hasNoWds, hasLookedAround;
     IstaSource? ista;
     ManualSource? manuals;
     double progress;
@@ -279,7 +279,11 @@ public sealed class LibraryViewModel : PageViewModel
                 return false;
             }
             Log.Info($"Copying the library {source} to {target}");
-            await Task.Run(() => LibraryFile.Copy(source, target, report, token), token);
+            await Task.Run(() =>
+            {
+                MarkService.Save();
+                LibraryFile.Copy(source, target, report, token);
+            }, token);
             return true;
         }
         catch (OperationCanceledException)
@@ -307,6 +311,17 @@ public sealed class LibraryViewModel : PageViewModel
     public bool ShowImport => !HasLibrary || isImportOpen;
 
     public bool HasSources => Sources.Count > 0;
+
+    /// <summary>The drives were searched without being asked, and have no WDS: that is no mistake of the user.</summary>
+    public bool HasNoWds
+    {
+        get => hasNoWds;
+        private set => SetProperty(ref hasNoWds, value);
+    }
+
+    public bool HasWds => LibraryService.Library?.Editions.Any(e => !e.IsIsta && !e.IsManuals) == true;
+
+    public string ReadWdsText => Loc.T(HasWds ? "Library.ReadAgain" : "Library.ReadWds");
 
     // ---- ISTA ----------------------------------------------------------------------------------------------------
 
@@ -341,7 +356,17 @@ public sealed class LibraryViewModel : PageViewModel
             _ = ScanIstaAsync([dialog.FolderName]);
     }
 
-    async Task ScanIstaAsync(IReadOnlyList<string> folders)
+    /// <summary>What there is to read in on this PC.</summary>
+    async Task LookAroundAsync()
+    {
+        hasLookedAround = true;
+        var drives = FixedDrives();
+        await ScanAsync(drives, depth: 3, quiet: true);
+        if (ista == null && !IsBuilding)
+            await ScanIstaAsync(drives, quiet: true);
+    }
+
+    async Task ScanIstaAsync(IReadOnlyList<string> folders, bool quiet = false)
     {
         IsScanning = true;
         Message = null;
@@ -350,7 +375,7 @@ public sealed class LibraryViewModel : PageViewModel
             var found = await Task.Run(() => IstaSource.Best(folders.SelectMany(f => IstaSource.Find(f, 3))));
             if (found.Count > 0)
                 ista = found[0];
-            else
+            else if (!quiet)
                 Show(Loc.T("Ista.NothingFound"), error: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -462,8 +487,8 @@ public sealed class LibraryViewModel : PageViewModel
     public override void OnNavigatedTo()
     {
         // Nothing there yet: save the user from looking for the folder
-        if (!HasLibrary && Sources.Count == 0 && !IsScanning && !IsBuilding)
-            _ = ScanAsync(FixedDrives(), depth: 3);
+        if (!HasLibrary && !hasLookedAround && !IsScanning && !IsBuilding)
+            _ = LookAroundAsync();
         if (!HasLibrary && found == null && !IsBuilding)
             _ = FindFileAsync();
     }
@@ -494,7 +519,7 @@ public sealed class LibraryViewModel : PageViewModel
                 _ => p.Message,
             }).ToList();
         }
-        foreach (string name in new[] { nameof(HasLibrary), nameof(ShowImport), nameof(LibraryPath), nameof(LibraryError), nameof(Editions), nameof(Summary), nameof(Problems), nameof(HasProblems), nameof(ProblemsTitle) })
+        foreach (string name in new[] { nameof(HasLibrary), nameof(HasWds), nameof(ReadWdsText), nameof(ShowImport), nameof(LibraryPath), nameof(LibraryError), nameof(Editions), nameof(Summary), nameof(Problems), nameof(HasProblems), nameof(ProblemsTitle) })
             OnPropertyChanged(name);
         RefreshIsta();
         RefreshManuals();
@@ -511,16 +536,19 @@ public sealed class LibraryViewModel : PageViewModel
             _ = ScanAsync([dialog.FolderName], depth: 3);
     }
 
-    async Task ScanAsync(IReadOnlyList<string> folders, int depth)
+    async Task ScanAsync(IReadOnlyList<string> folders, int depth, bool quiet = false)
     {
         IsScanning = true;
+        HasNoWds = false;
         Message = null;
         try
         {
             var found = await Task.Run(() => WdsSource.Best(folders.SelectMany(f => WdsSource.Find(f, depth))));
             // What was found before stays: the editions can be in different places
             SetSources(found.Concat(Sources.Select(s => s.Source)).DistinctBy(s => s.Edition).OrderByDescending(s => s.Edition).ToList());
-            if (found.Count == 0)
+            if (found.Count == 0 && quiet)
+                HasNoWds = Sources.Count == 0;
+            else if (found.Count == 0)
                 Show(Loc.T("Import.NothingFound"), error: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -580,6 +608,7 @@ public sealed class LibraryViewModel : PageViewModel
                 return;
             }
             Log.Info($"Reading {string.Join(", ", [.. chosen.Select(s => "v" + s.Version), .. chosenIsta == null ? Array.Empty<string>() : ["ISTA " + chosenIsta.Version], .. chosenManuals == null ? Array.Empty<string>() : [$"{chosenManuals.Books.Count} PDF books, {chosenManuals.Discs.Count} CDs"]])} into {target}, keep: {keep}");
+            MarkService.Save();
             WiringLibrary.ReleaseFiles();
             var result = await Task.Run(() => LibraryBuilder.Build(target, chosen, chosenIsta, keep, report, token, manualImport), token);
             Log.Info($"Library built: {result.Documents} documents, {result.Images} pictures, {result.Problems.Count} problems, {result.Duration:mm\\:ss}");

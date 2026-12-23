@@ -68,7 +68,7 @@ public static class LibraryFile
         return found.OrderByDescending(f => f.Written).ToList();
     }
 
-    /// <summary>Copies a library. The target is only replaced when the copy is complete and can be read.</summary>
+    /// <summary>Copies a library. The target is only replaced when the copy is complete and can be read; its stars and notes stay.</summary>
     /// <param name="progress">The bytes copied so far, and all of them.</param>
     public static void Copy(string source, string target, IProgress<(long Done, long Total)>? progress, CancellationToken cancel)
     {
@@ -96,6 +96,8 @@ public static class LibraryFile
             cancel.ThrowIfCancellationRequested();
             // Also lets go of the target, when that is the one in use
             Inspect(temporary);
+            // The stars and notes of the one that is replaced go on in the new one
+            MarkStore.Merge(temporary, MarkStore.TryRead(target));
             File.Move(temporary, target, overwrite: true);
         }
         finally

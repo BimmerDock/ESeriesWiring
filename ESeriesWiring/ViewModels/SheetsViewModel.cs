@@ -91,6 +91,10 @@ public sealed class SheetsViewModel : ObservableObject
         MarksChanged?.Invoke();
     }
 
+    /// <summary>The PDF file these pages are from.</summary>
+    /// <exception cref="InvalidDataException">The library does not have it.</exception>
+    public byte[] ReadManual() => library.ReadManual(Sheets.Manual) ?? throw new InvalidDataException(Sheets.Manual);
+
     /// <summary>A page for the printer.</summary>
     public Task<ImageSource> RenderAsync(int page) => ManualRenderer.RenderAsync(library, Sheets.Manual, Sheets.Pages[page].Page);
 

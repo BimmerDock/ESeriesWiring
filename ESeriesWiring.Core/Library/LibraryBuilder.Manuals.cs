@@ -26,7 +26,7 @@ public static partial class LibraryBuilder
             var years = import.Source.Books.Select(b => b.Year).Concat(import.Source.Discs.SelectMany(d => d.Name == "tech_doc" ? new[] { 1996, 1998 } : [1998, 2000])).ToList();
             if (plan.Files.Count == 0)
                 throw new InvalidDataException($"No manuals in {import.Source.Root}");
-            StartEdition(LibraryEdition.Manuals, $"{years.Min()}–{years.Max()}", "ETM", "", "us");
+            StartEdition(LibraryEdition.Manuals, years.Min() == years.Max() ? $"{years.Min()}" : $"{years.Min()}–{years.Max()}", "ETM", "", "us");
             Execute(LibraryFormat.Manuals);
             foreach (var failure in plan.Failures)
                 AddProblem(LibraryEdition.Manuals, failure.File, failure.Message);
